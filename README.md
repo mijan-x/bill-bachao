@@ -43,5 +43,14 @@ cd api && uvicorn main:app --reload --port 8000         # open http://localhost:
 | Peak Hour Hero | Preview in the demo (safety rules + saving range); photo verification planned for the final |
 | Area MW totals | Simulated |
 
+## Team JU_Segfault (Jahangirnagar University)
+| Member | GitHub |
+|---|---|
+| Md Mijanur Rahman (team leader) | [@mijan-x](https://github.com/mijan-x) |
+| Redwan Alam Omio | [@redwanalam45](https://github.com/redwanalam45) |
+| Antu Dev Nath | [@Maverick-145](https://github.com/Maverick-145) |
+| Abu Ayub Md Tamjid | [@Tamjidmd](https://github.com/Tamjidmd) |
+| Provat Das | [@Provat84](https://github.com/Provat84) |
+
 ## AI tooling disclosure
 Starter code drafted with an AI assistant (Claude) and reviewed and tested by the team. Rules files: `.cursor/rules`. The one-line chunk contexts in `rag/context_lines.json` and the knowledge graph were drafted with Claude and checked by the team.
