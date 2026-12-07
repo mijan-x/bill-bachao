@@ -55,6 +55,7 @@
     <div class="brand"><span class="mark"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B1220" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></svg></span>Bill Bachao</div>
     <nav class="sidenav">
       <button data-go="dash" class="nav-i">🏠 <span>Dashboard</span></button>
+      <button data-go="read" class="nav-i">📷 <span>Read my meter</span></button>
       <button data-go="meter-new" class="nav-i">⚙️ <span>Add a meter</span></button>
       <button data-go="account" class="nav-i">👤 <span>Account</span></button>
     </nav>
@@ -118,6 +119,38 @@
       </form>
     </section>
 
+    <!-- Read my meter -->
+    <section id="v-read" hidden>
+      <div class="topline"><div><h1 class="h-page">Read my meter</h1><p class="sub">A photo of the meter display gives your real use. Your photo is read once and never stored.</p></div></div>
+      <div class="meter-grid">
+        <div class="col">
+          <div class="card">
+            <label>Which meter?<select id="r-meter"></select></label>
+            <div class="shot" id="r-shot"><img id="r-prev" alt="Your meter photo" hidden><span id="r-ph">Fill the frame with the meter's display. Avoid glare and hold steady.</span></div>
+            <div class="two">
+              <label class="btn ghost filebtn">📷 Take photo<input type="file" id="r-cam" accept="image/*" capture="environment"></label>
+              <label class="btn ghost filebtn">🖼️ From gallery<input type="file" id="r-gal" accept="image/*"></label>
+            </div>
+            <button class="btn" id="r-read" type="button" disabled>Read the meter →</button>
+            <div class="err" id="r-err" role="alert"></div>
+            <button class="link" id="r-manual" type="button">Type the numbers instead</button>
+          </div>
+        </div>
+        <div class="col">
+          <form class="card" id="f-reading" hidden novalidate>
+            <div class="row"><h2>Check the reading</h2><span id="r-conf"></span></div>
+            <p class="hint" id="r-notes"></p>
+            <label id="r-kwh-wrap">kWh register (total units on the meter)<input id="r-kwh" type="number" inputmode="decimal" min="0" step="0.1"></label>
+            <label id="r-bal-wrap">Balance on the meter (Tk)<input id="r-bal" type="number" inputmode="decimal" min="0" step="0.01"></label>
+            <div class="hint" id="r-last"></div>
+            <div class="err" id="r-ferr" role="alert"></div>
+            <button class="btn" id="r-save" type="submit">Save reading ✓</button>
+          </form>
+          <div class="card" id="r-history"></div>
+        </div>
+      </div>
+    </section>
+
     <!-- Account -->
     <section id="v-account" hidden>
       <div class="topline"><div><h1 class="h-page">Account</h1><p class="sub" id="a-sub"></p></div></div>
@@ -136,6 +169,7 @@
 
   <nav class="tabbar">
     <button data-go="dash">🏠<span>Home</span></button>
+    <button data-go="read" class="fab" aria-label="Read my meter">📷</button>
     <button data-go="meter-new">⚙️<span>Meters</span></button>
     <button data-go="account">👤<span>Account</span></button>
   </nav>

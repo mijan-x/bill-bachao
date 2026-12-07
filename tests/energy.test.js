@@ -103,3 +103,35 @@ test("web/app/energy.js is an exact copy of shared/energy.js (Vercel serves only
   const b = fs.readFileSync(path.join(__dirname, "..", "web", "app", "energy.js"), "utf8");
   assert.equal(b, a, "run: cp shared/energy.js web/app/energy.js");
 });
+// ----- readings -----
+const D = 864e5, at = (y, m, d, h = 12) => new Date(y, m - 1, d, h).getTime();
+test("usageFromReadings: daily use between oldest and newest reading", () => {
+  const u = E.usageFromReadings([{ kwh: 1000, at: at(2026, 12, 1) }, { kwh: 1035, at: at(2026, 12, 6) }, { kwh: 1020, at: at(2026, 12, 4) }], at(2026, 12, 6));
+  assert.equal(u.perDay, 7); assert.equal(u.count, 3); assert.equal(u.last.kwh, 1035);
+});
+test("usageFromReadings: one reading, too-close readings and a falling register give no rate", () => {
+  assert.equal(E.usageFromReadings([{ kwh: 5, at: at(2026, 12, 1) }], at(2026, 12, 2)).perDay, null);
+  assert.equal(E.usageFromReadings([{ kwh: 5, at: at(2026, 12, 1, 8) }, { kwh: 6, at: at(2026, 12, 1, 12) }], at(2026, 12, 2)).perDay, null);
+  const fall = E.usageFromReadings([{ kwh: 500, at: at(2026, 12, 1) }, { kwh: 400, at: at(2026, 12, 3) }], at(2026, 12, 3));
+  assert.equal(fall.perDay, null); assert.equal(fall.dropped, true);
+});
+test("monthFromReadings: interpolates the month start when a reading exists before the 1st", () => {
+  // 10 kWh/day; Nov 28 noon = 900, Dec 3 noon = 950 -> Dec 1 00:00 = 925; Dec 11 noon = 1030 -> so far 105
+  const m = E.monthFromReadings([{ kwh: 900, at: at(2026, 11, 28) }, { kwh: 950, at: at(2026, 12, 3) }, { kwh: 1030, at: at(2026, 12, 11) }], at(2026, 12, 11));
+  assert.equal(m.method, "readings"); assert.equal(m.perDay, 10); assert.equal(m.unitsSoFar, 105); assert.equal(m.daysInMonth, 31);
+  assert.equal(m.projected, 105 + 10 * 20.5);
+});
+test("monthFromReadings: without a reading before the 1st it uses the pace", () => {
+  const m = E.monthFromReadings([{ kwh: 100, at: at(2026, 12, 5) }, { kwh: 140, at: at(2026, 12, 9) }], at(2026, 12, 9));
+  assert.equal(m.method, "pace"); assert.equal(m.perDay, 10); assert.equal(m.unitsSoFar, 10 * 8.5);
+  assert.equal(E.monthFromReadings([{ kwh: 100, at: at(2026, 12, 5) }], at(2026, 12, 9)), null);
+});
+test("prepaidStatus: spend from two balance readings, then counts down", () => {
+  const p = E.prepaidStatus([{ at: at(2026, 12, 1), balanceAfter: 1500 }], [{ at: at(2026, 12, 3), balance: 1300 }, { at: at(2026, 12, 5), balance: 1100 }], 70, at(2026, 12, 6));
+  assert.equal(p.source, "readings"); assert.equal(p.perDayTk, 100); assert.equal(p.balance, 1000); assert.equal(p.daysLeft, 10);
+});
+test("prepaidStatus: after a recharge, the estimate is used until new readings arrive", () => {
+  const p = E.prepaidStatus([{ at: at(2026, 12, 5), balanceAfter: 2000 }], [{ at: at(2026, 12, 1), balance: 600 }, { at: at(2026, 12, 3), balance: 400 }], 80, at(2026, 12, 7));
+  assert.equal(p.source, "estimate"); assert.equal(p.balance, 2000 - 160); assert.equal(p.lastKind, "recharge");
+  assert.equal(E.prepaidStatus([], [], 80, at(2026, 12, 7)), null);
+});

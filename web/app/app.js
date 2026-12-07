@@ -12,6 +12,7 @@ const n0 = (x) => Math.round(x).toLocaleString("en-US");
 const n1 = (x) => (Math.round(x * 10) / 10).toLocaleString("en-US");
 // Local calendar date (the database's current_date is UTC, which is a day behind in Dhaka after midnight).
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const isoLocal = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const fmtDate = (iso) => { const [y, m, d] = String(iso).split("-").map(Number); return y ? new Date(y, m - 1, d).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : ""; };
 const CAT_LABEL = { home: "Home", business: "Business", industry: "Industry", agriculture: "Agriculture" };
 const COLORS = ["#F59E0B", "#2563EB", "#0E9F6E", "#93B4F5", "#E0E5EF"];
@@ -20,12 +21,12 @@ const COLORS = ["#F59E0B", "#2563EB", "#0E9F6E", "#93B4F5", "#E0E5EF"];
 const S = { user: null, profile: null, meters: [], tariffs: E.TARIFFS, tariffRows: [], catalog: [], editing: null };
 
 // ---------------------------------------------------------------- views
-const AUTH_VIEWS = ["v-signup", "v-login"], APP_VIEWS = ["v-dash", "v-meter", "v-account"];
+const AUTH_VIEWS = ["v-signup", "v-login"], APP_VIEWS = ["v-dash", "v-meter", "v-read", "v-account"];
 function showAuth(v) { $("app").hidden = true; $("auth").hidden = false; AUTH_VIEWS.forEach((x) => ($(x).hidden = x !== v)); }
 function showApp(v) {
   $("auth").hidden = true; $("app").hidden = false;
   APP_VIEWS.forEach((x) => ($(x).hidden = x !== v));
-  const tab = v === "v-dash" ? "dash" : v === "v-account" ? "account" : "meter-new";
+  const tab = { "v-dash": "dash", "v-account": "account", "v-read": "read", "v-meter": "meter-new" }[v];
   document.querySelectorAll("[data-go]").forEach((b) => b.classList.toggle("on", b.dataset.go === tab && !b.classList.contains("add-meter")));
   window.scrollTo(0, 0);
 }
@@ -35,7 +36,7 @@ async function loadAll() {
   const [{ data: { user } }, prof, meters, tariffs, catalog] = await Promise.all([
     sb.auth.getUser(),
     sb.from("profiles").select("display_name, username, district, upazila").maybeSingle(),
-    sb.from("meters").select("id,label,category,billing,sanctioned_kw,created_at, meter_appliances(id,catalog_id,name,watts,qty,hours,duty,period), recharges(id,amount_tk,balance_after_tk,recharged_on,created_at)").order("created_at"),
+    sb.from("meters").select("id,label,category,billing,sanctioned_kw,created_at, meter_appliances(id,catalog_id,name,watts,qty,hours,duty,period), recharges(id,amount_tk,balance_after_tk,recharged_on,created_at), readings(id,kwh,balance_tk,source,read_at)").order("created_at"),
     sb.from("tariffs").select("category,kind,data,source,verified,effective_from"),
     sb.from("appliance_catalog").select("*").order("name"),
   ]);
@@ -152,6 +153,7 @@ document.addEventListener("click", (e) => {
   if (go === "dash") { renderDash(); showApp("v-dash"); }
   else if (go === "meter-new") openEditor(null);
   else if (go === "account") showApp("v-account");
+  else if (go === "read") openRead(null);
 });
 
 // ---------------------------------------------------------------- calculations per meter
@@ -171,17 +173,24 @@ function meterMath(m) {
     if (w.monthlyTkSaved > 0) idea = { name: list[top.i].name, ...w };
   }
   const out = { list, day, month, bill, t, evening: day ? Math.round((evening / day) * 100) : 0, shares, idea };
+  const readings = [...(m.readings ?? [])].map((r) => ({ id: r.id, kwh: r.kwh == null ? null : +r.kwh, balance: r.balance_tk == null ? null : +r.balance_tk, at: new Date(r.read_at).getTime(), source: r.source }));
+  out.readings = readings.sort((a, b) => b.at - a.at);
+  out.lastKwh = out.readings.find((r) => r.kwh != null) ?? null;
+  // Postpaid and prepaid: real use from kWh readings, when there are two or more.
+  out.actual = E.monthFromReadings(readings.filter((r) => r.kwh != null));
+  out.usage = E.usageFromReadings(readings.filter((r) => r.kwh != null));
+  if (out.actual) {
+    out.actualBill = E.bill(m.category, out.actual.projected, { kw: +m.sanctioned_kw || 0 }, S.tariffs);
+    out.guard = E.slabGuard(m.category, out.actual.unitsSoFar, out.actual.day, out.actual.daysInMonth, S.tariffs);
+  }
   if (m.billing === "prepaid") {
     const rs = [...(m.recharges ?? [])].sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
-    const last = rs[0];
-    if (last) {
-      const perDay = day * E.costPerKwh(m.category, S.tariffs);
-      const days = Math.max(0, (Date.now() - new Date(last.created_at).getTime()) / 864e5);
-      const start = +(last.balance_after_tk ?? last.amount_tk);
-      out.balance = Math.max(0, start - perDay * days);
-      out.daysLeft = E.prepaidDaysLeft(out.balance, day, m.category, S.tariffs);
-      out.lastRecharge = last; out.recent = rs.slice(0, 3);
-    }
+    const perDayKwh = out.actual ? out.actual.perDay : day;
+    const est = perDayKwh * E.costPerKwh(m.category, S.tariffs);
+    const st = E.prepaidStatus(rs.map((r) => ({ at: new Date(r.created_at).getTime(), balanceAfter: +(r.balance_after_tk ?? r.amount_tk) })),
+      readings.filter((r) => r.balance != null).map((r) => ({ at: r.at, balance: r.balance })), est);
+    if (st) { out.balance = st.balance; out.daysLeft = st.daysLeft; out.perDayTk = st.perDayTk; out.balSource = st.source; }
+    out.recent = rs.slice(0, 3);
   }
   return out;
 }
@@ -204,6 +213,18 @@ function meterCard(m) {
   let main = "";
   if (!x.list.length) {
     main = `<div class="note amber">⚠️ No appliances yet. Add them so we can estimate your use.</div>`;
+  } else if (m.billing === "postpaid" && x.actual) {
+    const a = x.actual, b = x.actualBill, edge = b.toNext != null && x.t.kind === "slab" ? E.bill(m.category, a.unitsSoFar, {}, S.tariffs) : null;
+    const nextEdge = edge && edge.toNext != null ? a.unitsSoFar + edge.toNext : null;
+    main = `<div class="big"><span class="cur">Tk</span><b>${n0(b.total)}</b><span class="unit">projected this month</span></div>`;
+    if (nextEdge != null) main += `<div><div class="bar"><i style="width:${Math.min(100, (a.unitsSoFar / nextEdge) * 100)}%"></i></div><div class="barlbl"><span>${n0(a.unitsSoFar)} kWh used so far</span><span>Next slab at ${n0(nextEdge)} kWh</span></div></div>`;
+    if (x.guard.crossing) {
+      const c = x.guard.crossing, rate = E.marginalRate(m.category, c.threshold, S.tariffs);
+      main += `<div class="note red">⚡ <span><b>At this pace you'll cross the ${n0(c.threshold)}-unit slab in ${c.daysToCross} day${c.daysToCross === 1 ? "" : "s"}.</b> Units above it cost Tk ${rate.toFixed(2)}. Use ${n1(c.cutPerDay)} kWh less a day to stay under.</span></div>`;
+    } else if (x.t.kind === "slab") {
+      main += `<div class="note amber">✅ <span>At ${n1(a.perDay)} kWh a day you stay under the next slab this month. Projected: ${n0(a.projected)} kWh.</span></div>`;
+    }
+    main += `<p class="hint">📏 From your meter readings: ${n1(a.perDay)} kWh a day. Your appliance list explains ${n1(x.day)} kWh a day.</p>`;
   } else if (m.billing === "postpaid") {
     const edge = x.bill.toNext != null ? x.month + x.bill.toNext : null;
     const nextRate = edge != null ? E.marginalRate(m.category, edge, S.tariffs) : null;
@@ -215,6 +236,7 @@ function meterCard(m) {
     } else {
       main += `<div class="barlbl"><span>${n0(x.month)} kWh a month at Tk ${x.bill.rate.toFixed(2)} per kWh</span></div>`;
     }
+    main += x.lastKwh ? `<p class="hint">📏 Last reading ${n1(x.lastKwh.kwh)} kWh on ${fmtDate(isoLocal(x.lastKwh.at))}. Read the meter again tomorrow to see your real daily use.</p>` : `<p class="hint">📏 Estimated from your appliances. Read your meter to see your real use.</p>`;
   } else {
     if (x.balance == null) {
       main = `<div class="note amber">💳 Add your current balance to see how many days it lasts.</div>`;
@@ -222,7 +244,7 @@ function meterCard(m) {
       const low = E.lowBalance(x.daysLeft);
       main = `<div class="big"><span class="cur">Tk</span><b>${n0(x.balance)}</b><span class="unit">balance (estimated)</span></div>
         <div><div class="bar green"><i style="width:${Math.min(100, ((x.daysLeft ?? 0) / 30) * 100)}%"></i></div></div>
-        <div class="row"><span class="pill ${low ? "red" : "green"}">${x.daysLeft == null ? "—" : `About ${x.daysLeft} day${x.daysLeft === 1 ? "" : "s"} left`}</span><span class="muted">Tk ${n0(x.day * E.costPerKwh(m.category, S.tariffs))} a day</span></div>
+        <div class="row"><span class="pill ${low ? "red" : "green"}">${x.daysLeft == null ? "—" : `About ${x.daysLeft} day${x.daysLeft === 1 ? "" : "s"} left`}</span><span class="muted">Tk ${n0(x.perDayTk)} a day${x.balSource === "readings" ? " (from readings)" : ""}</span></div>
         ${low ? `<div class="note red">🔔 <span><b>Recharge soon.</b> Your balance may run out in under 5 days.</span></div>` : ""}`;
     }
     main += `<form class="inline recharge" data-meter="${m.id}" novalidate><input type="number" inputmode="decimal" min="1" max="100000" step="1" placeholder="Recharge amount, Tk" aria-label="Recharge amount in taka"><button class="btn" type="submit">+ Recharge</button></form>
@@ -231,7 +253,7 @@ function meterCard(m) {
   const stats = x.list.length ? `<div class="stats"><div class="stat"><b>${n1(x.day)}</b><span>kWh a day</span></div><div class="stat"><b>${n0(x.month)}</b><span>kWh a month</span></div><div class="stat"><b>${x.evening}%</b><span>evening use</span></div></div>` : "";
   const idea = x.idea ? `<div class="note blue">💡 <span><b>Easiest saving:</b> run your ${esc(x.idea.name)} one hour less a day. That saves about ${x.idea.dailyKwhSaved < 1 ? x.idea.dailyKwhSaved.toFixed(2) : n1(x.idea.dailyKwhSaved)} kWh a day, or Tk ${n0(x.idea.monthlyTkSaved)} a month.</span></div>` : "";
   const where = x.list.length ? `<div class="card"><h2>Where ${esc(m.label)}'s electricity goes</h2>${donut(x.shares, x.month)}</div>` : "";
-  return `<div class="card meter-card">${head}${main}${stats}${idea}<div class="cardrow"><button class="btn ghost" type="button" data-edit="${m.id}">Edit meter and appliances</button></div></div>${where}`;
+  return `<div class="card meter-card">${head}${main}${stats}${idea}<div class="cardrow"><button class="btn" type="button" data-read="${m.id}">📷 Read meter</button><button class="btn ghost" type="button" data-edit="${m.id}">Edit meter</button></div></div>${where}`;
 }
 
 function renderDash() {
@@ -247,6 +269,7 @@ function renderDash() {
 
 $("d-meters").addEventListener("click", (e) => {
   const b = e.target.closest("[data-edit]"); if (b) openEditor(S.meters.find((m) => m.id === b.dataset.edit));
+  const r = e.target.closest("[data-read]"); if (r) openRead(r.dataset.read);
 });
 $("d-meters").addEventListener("submit", async (e) => {
   const f = e.target.closest("form.recharge"); if (!f) return;
@@ -382,6 +405,113 @@ $("m-delete").addEventListener("click", async () => {
   if (error) return ($("m-err").textContent = "Could not delete the meter.");
   await loadAll();
   if (S.meters.length) { renderDash(); showApp("v-dash"); } else openEditor(null);
+});
+
+
+// ---------------------------------------------------------------- read my meter
+const OCR_URL = `${SUPABASE_URL}/functions/v1/ocr-meter`;
+const R = { blob: null, ocr: null, warned: "" };
+
+function openRead(meterId) {
+  if (!S.meters.length) return openEditor(null);
+  const sel = $("r-meter");
+  sel.innerHTML = S.meters.map((m) => `<option value="${m.id}">${esc(m.label)} · ${m.billing}</option>`).join("");
+  if (meterId) sel.value = meterId;
+  resetRead(); showApp("v-read");
+}
+function resetRead() {
+  R.blob = null; R.ocr = null; R.warned = "";
+  $("r-prev").hidden = true; $("r-ph").hidden = false; $("r-read").disabled = true;
+  $("r-err").textContent = ""; $("f-reading").hidden = true; $("r-cam").value = ""; $("r-gal").value = "";
+  renderReadMeter();
+}
+const curMeter = () => S.meters.find((m) => m.id === $("r-meter").value);
+function renderReadMeter() {
+  const m = curMeter(); if (!m) return;
+  $("r-bal-wrap").hidden = m.billing !== "prepaid";
+  const x = meterMath(m);
+  $("r-last").textContent = x.lastKwh ? `Last reading: ${n1(x.lastKwh.kwh)} kWh on ${fmtDate(isoLocal(x.lastKwh.at))}.` : "This is the first reading for this meter.";
+  const rows = x.readings.slice(0, 6).map((r) => `<div><span>${fmtDate(isoLocal(r.at))} · ${r.source === "photo" ? "📷 photo" : "✍️ typed"}</span><b>${[r.kwh != null ? `${n1(r.kwh)} kWh` : "", r.balance != null ? `Tk ${n0(r.balance)}` : ""].filter(Boolean).join(" · ")}<button type="button" class="x" data-del-reading="${r.id}" aria-label="Remove this reading">×</button></b></div>`).join("");
+  $("r-history").innerHTML = `<h2>Recent readings</h2>${rows ? `<div class="hist">${rows}</div>` : `<div class="empty">No readings yet for ${esc(m.label)}.</div>`}
+    ${x.usage.perDay != null ? `<p class="hint">Real use from readings: <b>${n1(x.usage.perDay)} kWh a day</b> over ${x.usage.spanDays} days.</p>` : ""}
+    ${x.usage.dropped ? `<div class="note red">⚠️ <span>A reading is lower than an earlier one, so daily use can't be worked out. Remove the wrong reading with ×. If the meter was replaced, remove the old readings.</span></div>` : ""}`;
+}
+$("r-history").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-del-reading]"); if (!b) return;
+  if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Remove?"; return; }
+  const { error } = await sb.from("readings").delete().eq("id", b.dataset.delReading);
+  if (error) { $("r-ferr").textContent = "Could not remove the reading."; return; }
+  await loadAll(); renderReadMeter();
+});
+$("r-meter").addEventListener("change", () => { R.warned = ""; $("r-ferr").textContent = ""; renderReadMeter(); });
+
+// Shrink big phone photos to <= 1600 px JPEG before upload (faster, fewer tokens, works for most formats).
+async function prepare(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = url; });
+    const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement("canvas"); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    $("r-prev").src = c.toDataURL("image/jpeg", 0.7);
+    return await new Promise((r) => c.toBlob(r, "image/jpeg", 0.88));
+  } finally { URL.revokeObjectURL(url); }
+}
+async function onPick(input) {
+  const f = input.files[0]; if (!f) return;
+  $("r-err").textContent = ""; $("f-reading").hidden = true;
+  try { R.blob = await prepare(f); $("r-prev").hidden = false; $("r-ph").hidden = true; $("r-read").disabled = false; }
+  catch { R.blob = null; $("r-err").textContent = "This phone could not open that image. Use a JPG or PNG (on iPhone: Settings → Camera → Formats → Most Compatible)."; }
+}
+$("r-cam").addEventListener("change", (e) => onPick(e.target));
+$("r-gal").addEventListener("change", (e) => onPick(e.target));
+
+$("r-read").addEventListener("click", async () => {
+  if (!R.blob) return;
+  const btn = $("r-read"); btn.disabled = true; btn.textContent = "Reading…"; $("r-err").textContent = "";
+  try {
+    const fd = new FormData(); fd.append("photo", R.blob, "meter.jpg");
+    const r = await fetch(OCR_URL, { method: "POST", headers: { apikey: SUPABASE_KEY }, body: fd });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || `Could not read the photo (HTTP ${r.status}).`);
+    R.ocr = j; showReading(j);
+  } catch (x) { $("r-err").textContent = x.message; }
+  finally { btn.disabled = false; btn.textContent = "Read the meter →"; }
+});
+$("r-manual").addEventListener("click", () => { R.ocr = null; showReading(null); });
+
+function showReading(j) {
+  R.warned = ""; $("r-ferr").textContent = "";
+  $("r-kwh").value = j?.kwh_cumulative ?? ""; $("r-bal").value = j?.balance_tk ?? "";
+  if (j) {
+    const pct = Math.round(j.confidence * 100);
+    $("r-conf").innerHTML = `<span class="pill ${pct >= 85 ? "green" : pct >= 60 ? "amber" : "red"}">${pct}% confident</span>`;
+    $("r-notes").textContent = (j.needs_confirmation ? "Please check the digits against your meter. " : "") + (j.notes ?? "");
+  } else { $("r-conf").innerHTML = `<span class="pill gray">Typed</span>`; $("r-notes").textContent = "Type the numbers shown on your meter's display."; }
+  $("f-reading").hidden = false; renderReadMeter();
+  $("f-reading").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+$("f-reading").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const m = curMeter(), err = $("r-ferr"); err.textContent = "";
+  const kwh = $("r-kwh").value === "" ? null : +$("r-kwh").value;
+  const bal = m.billing === "prepaid" && $("r-bal").value !== "" ? +$("r-bal").value : null;
+  if (kwh == null && bal == null) return (err.textContent = "Enter the kWh register" + (m.billing === "prepaid" ? " or the balance." : "."));
+  if (kwh != null && !(kwh >= 0 && kwh < 1e7)) return (err.textContent = "The kWh reading looks wrong.");
+  if (bal != null && !(bal >= 0 && bal < 1e6)) return (err.textContent = "The balance looks wrong.");
+  const x = meterMath(m), last = x.lastKwh;
+  if (kwh != null && last) {
+    const days = Math.max(0.05, (Date.now() - last.at) / 864e5), rate = (kwh - last.kwh) / days;
+    const warn = kwh < last.kwh ? `This is lower than your last reading (${n1(last.kwh)} kWh). Check the digits.` : rate > 300 ? `That would be ${n0(rate)} kWh a day since the last reading. Check the digits.` : "";
+    if (warn && R.warned !== warn) { R.warned = warn; return (err.textContent = warn + " Tap Save again if it is right."); }
+  }
+  const same = R.ocr && (kwh ?? null) === (R.ocr.kwh_cumulative ?? null) && (bal ?? null) === (m.billing === "prepaid" ? (R.ocr.balance_tk ?? null) : null);
+  $("r-save").disabled = true;
+  const { error } = await sb.from("readings").insert({ meter_id: m.id, kwh, balance_tk: bal, source: same ? "photo" : "manual" });
+  $("r-save").disabled = false;
+  if (error) return (err.textContent = "Could not save the reading. Try again.");
+  await loadAll(); renderDash(); showApp("v-dash");
 });
 
 // ---------------------------------------------------------------- router

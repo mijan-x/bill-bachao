@@ -122,6 +122,61 @@
       paybackYears: saving > 0 ? Math.round((cost / (saving * 12)) * 10) / 10 : null };
   }
 
+  // ---------- meter readings (times are epoch ms; months use the runtime's local calendar) ----------
+  const DAY_MS = 864e5;
+  // readings: [{ kwh, at }] (any order; entries without kwh are ignored).
+  // Daily use from the oldest and newest readings within `windowDays`; needs at least half a day between them.
+  function usageFromReadings(readings, now = Date.now(), windowDays = 60) {
+    const rs = readings.filter(r => r.kwh != null && r.at <= now && r.at >= now - windowDays * DAY_MS).sort((a, b) => a.at - b.at);
+    if (rs.length < 2) return { perDay: null, last: rs[rs.length - 1] || null, count: rs.length, spanDays: 0, dropped: false };
+    const first = rs[0], last = rs[rs.length - 1], span = (last.at - first.at) / DAY_MS;
+    if (span < 0.5) return { perDay: null, last, count: rs.length, spanDays: span, dropped: false };
+    const diff = last.kwh - first.kwh;
+    if (diff < 0) return { perDay: null, last, count: rs.length, spanDays: span, dropped: true }; // register went down: replaced meter or a misread
+    return { perDay: r2(diff / span), last, count: rs.length, spanDays: Math.round(span * 10) / 10, dropped: false };
+  }
+  // Units used so far this calendar month and the month-end projection, from readings.
+  // If a reading exists on or before the 1st, the month-start value is interpolated between the two readings around it;
+  // otherwise units so far = daily use x days elapsed (method "pace").
+  function monthFromReadings(readings, now = Date.now()) {
+    const u = usageFromReadings(readings, now);
+    if (u.perDay == null) return null;
+    const d = new Date(now), start = new Date(d.getFullYear(), d.getMonth(), 1).getTime();
+    const daysInMonth = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    const day = (now - start) / DAY_MS;
+    const rs = readings.filter(r => r.kwh != null && r.at <= now).sort((a, b) => a.at - b.at);
+    const before = [...rs].reverse().find(r => r.at <= start), after = rs.find(r => r.at > start);
+    let soFar, method = "pace";
+    if (before && after && after.kwh >= before.kwh) {
+      const atStart = before.kwh + (after.kwh - before.kwh) * ((start - before.at) / (after.at - before.at));
+      soFar = u.last.kwh - atStart; method = "readings";
+    } else soFar = u.perDay * day;
+    return { perDay: u.perDay, unitsSoFar: r2(Math.max(0, soFar)), day: Math.max(1, Math.ceil(day)), daysInMonth,
+      projected: r2(Math.max(0, soFar) + u.perDay * (daysInMonth - day)), method };
+  }
+  // Prepaid balance from recharges ({ at, balanceAfter }) and balance readings ({ at, balance }).
+  // Spend per day comes from two balance readings with no recharge between them; otherwise from estTkPerDay.
+  function prepaidStatus(recharges, balanceReadings, estTkPerDay, now = Date.now()) {
+    const ev = [...recharges.map(r => ({ at: r.at, bal: r.balanceAfter, kind: "recharge" })),
+                ...balanceReadings.map(r => ({ at: r.at, bal: r.balance, kind: "reading" }))]
+      .filter(e => e.bal != null && e.at <= now).sort((a, b) => a.at - b.at);
+    if (!ev.length) return null;
+    let perDay = estTkPerDay, source = "estimate";
+    for (let i = ev.length - 1; i > 0; i--) {
+      const a = ev[i - 1], b = ev[i];
+      if (b.kind === "recharge") break;
+      if (a.kind === "reading" && b.kind === "reading") {
+        const days = (b.at - a.at) / DAY_MS;
+        if (days >= 0.5 && a.bal > b.bal) { perDay = (a.bal - b.bal) / days; source = "readings"; }
+        break;
+      }
+      if (a.kind === "recharge") break;
+    }
+    const last = ev[ev.length - 1], since = (now - last.at) / DAY_MS;
+    const balance = Math.max(0, last.bal - perDay * since);
+    return { balance: r2(balance), perDayTk: r2(perDay), source, daysLeft: perDay > 0 ? Math.floor(balance / perDay) : null, lastAt: last.at, lastKind: last.kind };
+  }
+
   // ---------- load tariff rows from the DB (`tariffs` table) ----------
   // rows: [{ category, kind, data, verified, effective_from }]; latest row per category wins.
   // A null upper bound in data.slabs means "no limit".
@@ -137,7 +192,7 @@
     return out;
   }
 
-  root.Energy = { TARIFFS, tariffsFromRows, bill, marginalRate, dailyKwh, totalDailyKwh, monthlyKwh, shares, slabGuard,
+  root.Energy = { TARIFFS, tariffsFromRows, usageFromReadings, monthFromReadings, prepaidStatus, bill, marginalRate, dailyKwh, totalDailyKwh, monthlyKwh, shares, slabGuard,
     costPerKwh, prepaidDaysLeft, recharge, lowBalance, whatIf, solarPlan };
   if (typeof module !== "undefined" && module.exports) module.exports = root.Energy;
 })(typeof window !== "undefined" ? window : globalThis);
