@@ -669,12 +669,21 @@ const SUGGEST = ["Will my bill cross the next slab?", "What if I run the AC 1 ho
 // Small, safe formatter: escape first, then **bold**, "- " lists and line breaks.
 function fmt(t) {
   const lines = esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").split(/\n/);
-  let html = "", inList = false;
+  let html = "", inList = false, table = null;
+  const cells = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+  const closeTable = () => { if (table) { html += `<table class="mt">${table.map((r, i) => `<tr>${r.map((c) => i ? `<td>${c}</td>` : `<th>${c}</th>`).join("")}</tr>`).join("")}</table>`; table = null; } };
   for (const l of lines) {
+    if (/^\s*\|.*\|\s*$/.test(l)) {               // markdown table row
+      if (inList) { html += "</ul>"; inList = false; }
+      if (/^\s*\|[\s:|-]+\|\s*$/.test(l)) continue;   // separator row
+      (table ??= []).push(cells(l)); continue;
+    }
+    closeTable();
     const m = l.match(/^\s*(?:[-•*]|\d+[.)])\s+(.*)$/);
     if (m) { if (!inList) { html += "<ul>"; inList = true; } html += `<li>${m[1]}</li>`; }
     else { if (inList) { html += "</ul>"; inList = false; } if (l.trim()) html += `<div>${l}</div>`; }
   }
+  closeTable();
   return html + (inList ? "</ul>" : "");
 }
 function renderAgent() {

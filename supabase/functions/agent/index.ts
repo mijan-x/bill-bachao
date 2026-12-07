@@ -25,15 +25,16 @@ Rules:
 - Business, industry and agriculture rates are placeholders until verified: say so when you quote them.
 - Safety: never advise an AC above 27°C, never advise turning cooling off in dangerous heat (feels like 41°C or more), and never give medical advice (emergency: call 999).
 - For general advice (peak hours, safe cooling, tariff rules, app help) use search_knowledge and name the source title.
-- Do not state any figure (percentages, kWh, taka, hours, temperatures) that did not come from a tool result. Advice must fit the user's own appliances from get_overview.
+- Do not state any figure (percentages, kWh, taka, hours, temperatures) that did not come from a tool result. Never do your own arithmetic: copy numbers from tool results.
+- For "how can I save / cut my bill" questions call saving_ideas and use its numbers. For a specific change call what_if.
 - Cooling advice: AC at 26 to 27°C. The evening peak is about 7 to 11 PM; heavy jobs move to after 11 PM.
-- Reply in the language of the user's LATEST message: English question means an English answer, Bangla question means a Bangla answer.
-- Be brief: at most 6 short sentences or a short list. Write money as "Tk 1,234".`;
+- Be brief: at most 6 short sentences, a short list or a small table. Write money in whole taka, like "Tk 1,234".`;
 
 const TOOLS = [
   { name: "get_overview", description: "The user's meters with category, billing, appliances, estimated and measured use, projected bill, slab position and prepaid balance.", parameters: { type: "object", properties: {} } },
   { name: "estimate_bill", description: "Bill breakdown for a meter. Without units it uses this month's projection.", parameters: { type: "object", properties: { meter: { type: "string", description: "Meter name, e.g. 'Home meter'. Optional." }, units: { type: "number", description: "kWh for the month. Optional." } } } },
   { name: "what_if", description: "Change one appliance's hours per day or quantity and get the kWh and taka saved per month.", parameters: { type: "object", properties: { meter: { type: "string" }, appliance: { type: "string", description: "Appliance name, e.g. 'AC'" }, hours_per_day: { type: "number" }, quantity: { type: "integer" } }, required: ["appliance"] } },
+  { name: "saving_ideas", description: "Ranked ways to cut this meter's bill: for each appliance, the kWh and taka saved per month by running it one hour less a day.", parameters: { type: "object", properties: { meter: { type: "string" } } } },
   { name: "solar_plan", description: "Rooftop solar size, coverage, monthly saving and payback for a meter.", parameters: { type: "object", properties: { meter: { type: "string" } } } },
   { name: "weather", description: "Forecast for the user's area (3 days) and weather tips for their appliances.", parameters: { type: "object", properties: {} } },
   { name: "tonight_challenge", description: "Tonight's 7 to 11 PM challenge: actions from the user's appliances and kWh each moves.", parameters: { type: "object", properties: {} } },
@@ -110,7 +111,17 @@ async function runTool(c: Ctx, name: string, args: any): Promise<unknown> {
       const w = E.whatIf(f.list, change, m.category, f.units, c.tariffs);
       const before = E.bill(m.category, f.units, {}, c.tariffs).total;
       return { meter: m.label, appliance: f.list[i].name, from: { hours_per_day: f.list[i].hours, quantity: f.list[i].qty }, to: { hours_per_day: change.hours ?? f.list[i].hours, quantity: change.qty ?? f.list[i].qty },
-        kwh_saved_per_day: w.dailyKwhSaved, tk_saved_per_month: w.monthlyTkSaved, bill_before_tk: before, bill_after_tk: Math.round((before - w.monthlyTkSaved) * 100) / 100, month_units_basis: f.units };
+        kwh_saved_per_day: w.dailyKwhSaved, tk_saved_per_month: Math.round(w.monthlyTkSaved), bill_before_tk: Math.round(before), bill_after_tk: Math.round(before - w.monthlyTkSaved), month_units_basis: f.units };
+    }
+    case "saving_ideas": {
+      const m = pickMeter(c, args.meter); if (!m) return { error: "no meters" };
+      const f = meterFacts(c, m);
+      const ideas = f.list.map((a: any, i: number) => ({ a, i })).filter(({ a }: any) => a.hours >= 2 && a.period !== "always")
+        .map(({ a, i }: any) => { const w = E.whatIf(f.list, { index: i, hours: a.hours - 1 }, m.category, f.units, c.tariffs);
+          return { appliance: a.name, change: `${a.hours} to ${a.hours - 1} hours a day`, kwh_saved_per_day: w.dailyKwhSaved, tk_saved_per_month: Math.round(w.monthlyTkSaved) }; })
+        .filter((x: any) => x.tk_saved_per_month > 0).sort((x: any, y: any) => y.tk_saved_per_month - x.tk_saved_per_month);
+      return { meter: m.label, month_units_basis: f.units, ideas, always_on_not_included: f.list.filter((a: any) => a.period === "always").map((a: any) => a.name),
+        also: "AC at 26 to 27 C; move the washing machine, iron and pump to after 11 PM (moves load out of the 7 to 11 PM peak)." };
     }
     case "solar_plan": {
       const m = pickMeter(c, args.meter); if (!m || !c.solar) return { error: "no meter or no solar assumptions" };
@@ -166,6 +177,7 @@ async function complete(p: Provider, messages: unknown[], first = false) {
   };
   let r = await go(p.extra);
   if (r.status === 400 && Object.keys(p.extra).length) r = await go({}); // a model that rejects an optional field
+  if (r.status === 429) { await new Promise((ok) => setTimeout(ok, 1500)); r = await go(p.extra); } // per-minute limit: wait once
   if (!r.ok) throw new Error(`${p.name} HTTP ${r.status}: ${(await r.text()).slice(0, 160)}`);
   return await r.json();
 }
@@ -200,8 +212,12 @@ Deno.serve(async (req) => {
   const c: Ctx = { db, admin, profile: prof.data, meters: meters.data ?? [], tariffs: Object.assign({}, E.TARIFFS, E.tariffsFromRows(tariffs.data ?? [])), solar: solar.data, sources: [] };
   const who_ = `The user is ${prof.data.display_name} in ${prof.data.upazila}, ${prof.data.district}. Their meters: ${c.meters.map((m) => `${m.label} (${m.category}, ${m.billing})`).join("; ") || "none yet"}. Today is ${new Date(Date.now() + 6 * 3600e3).toISOString().slice(0, 10)} (Bangladesh).`;
 
-  const messages: any[] = [{ role: "system", content: SYSTEM(who_) }, ...history];
-  const used: { name: string; args: unknown }[] = [];
+  // Answer language follows the latest question's script (Bangla block U+0980 to U+09FF), not the model's guess.
+  const lastQ = history[history.length - 1].content, bangla = /[\u0980-\u09FF]/.test(lastQ);
+  const base: any[] = [{ role: "system", content: SYSTEM(who_) }, ...history.slice(0, -1),
+    { role: "user", content: `${lastQ}\n\n(${bangla ? "Answer in Bangla (বাংলা)." : "Answer in English."})` }];
+  let messages: any[] = [...base];
+  let used: { name: string; args: unknown }[] = [];
   const ps = providers();
   if (!ps.length) return json({ error: "The agent is not switched on (no model key)." }, 503);
   let pi = 0, answer = "";
@@ -210,7 +226,8 @@ Deno.serve(async (req) => {
     try { res = await complete(ps[pi], messages, round === 0); }
     catch (e) {
       console.error(String(e));
-      if (pi + 1 < ps.length) { pi++; round--; continue; }
+      // Switch provider and restart this question from scratch: another model cannot continue a tool chain it did not start.
+      if (pi + 1 < ps.length) { pi++; round = -1; messages = [...base]; used = []; c.sources.length = 0; continue; }
       return json({ error: "The agent could not answer right now. Please try again." }, 502);
     }
     const msg = res.choices?.[0]?.message;
