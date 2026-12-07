@@ -25,7 +25,7 @@ Rules:
 - Business, industry and agriculture rates are placeholders until verified: say so when you quote them.
 - Safety: never advise an AC above 27°C, never advise turning cooling off in dangerous heat (feels like 41°C or more), and never give medical advice (emergency: call 999).
 - For general advice (peak hours, safe cooling, tariff rules, app help) use search_knowledge and name the source title.
-- Do not state any figure (percentages, kWh, taka, hours, temperatures) that did not come from a tool result. Never do your own arithmetic: copy numbers from tool results.
+- Do not state any figure (percentages, kWh, taka, hours, temperatures) that did not come from a tool result. Never do your own arithmetic or add savings up: copy numbers from tool results (for several ideas together use saving_ideas.all_together).
 - For "how can I save / cut my bill" questions call saving_ideas and use its numbers. For a specific change call what_if.
 - Cooling advice: AC at 26 to 27°C. The evening peak is about 7 to 11 PM; heavy jobs move to after 11 PM.
 - Be brief: at most 6 short sentences, a short list or a small table. Write money in whole taka, like "Tk 1,234".`;
@@ -120,7 +120,12 @@ async function runTool(c: Ctx, name: string, args: any): Promise<unknown> {
         .map(({ a, i }: any) => { const w = E.whatIf(f.list, { index: i, hours: a.hours - 1 }, m.category, f.units, c.tariffs);
           return { appliance: a.name, change: `${a.hours} to ${a.hours - 1} hours a day`, kwh_saved_per_day: w.dailyKwhSaved, tk_saved_per_month: Math.round(w.monthlyTkSaved) }; })
         .filter((x: any) => x.tk_saved_per_month > 0).sort((x: any, y: any) => y.tk_saved_per_month - x.tk_saved_per_month);
-      return { meter: m.label, month_units_basis: f.units, ideas, always_on_not_included: f.list.filter((a: any) => a.period === "always").map((a: any) => a.name),
+      const cut = f.list.map((a: any) => (a.hours >= 2 && a.period !== "always" ? { ...a, hours: a.hours - 1 } : a));
+      const dayCut = E.totalDailyKwh(f.list) - E.totalDailyKwh(cut);
+      const billNow = E.bill(m.category, f.units, {}, c.tariffs).total, billAll = E.bill(m.category, Math.max(0, f.units - dayCut * 30), {}, c.tariffs).total;
+      return { meter: m.label, month_units_basis: f.units, ideas,
+        all_together: { tk_saved_per_month: Math.round(billNow - billAll), bill_before_tk: Math.round(billNow), bill_after_tk: Math.round(billAll) },
+        always_on_not_included: f.list.filter((a: any) => a.period === "always").map((a: any) => a.name),
         also: "AC at 26 to 27 C; move the washing machine, iron and pump to after 11 PM (moves load out of the 7 to 11 PM peak)." };
     }
     case "solar_plan": {
