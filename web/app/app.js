@@ -664,7 +664,7 @@ function renderSolar() {
 
 // ---------------------------------------------------------------- energy agent
 const AG = { msgs: [], busy: false };
-const TOOL_LABEL = { get_overview: "your meters", estimate_bill: "bill", what_if: "what-if", solar_plan: "solar plan", weather: "weather", tonight_challenge: "tonight's challenge", search_knowledge: "knowledge base" };
+const TOOL_LABEL = { get_overview: "your meters", saving_ideas: "saving ideas", estimate_bill: "bill", what_if: "what-if", solar_plan: "solar plan", weather: "weather", tonight_challenge: "tonight's challenge", search_knowledge: "knowledge base" };
 const SUGGEST = ["Will my bill cross the next slab?", "What if I run the AC 1 hour less?", "Is solar worth it for my home?", "What should I do tonight?", "আমার বিল কীভাবে কমাবো?"];
 // Small, safe formatter: escape first, then **bold**, "- " lists and line breaks.
 function fmt(t) {

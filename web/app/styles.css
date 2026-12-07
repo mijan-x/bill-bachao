@@ -222,6 +222,7 @@ body:has(#app:not([hidden])){display:block}
 .ask input:focus{background:none;border:0}
 .send{width:44px;height:44px;border-radius:50%;border:0;background:var(--amber);color:var(--on-accent);font-size:18px;cursor:pointer;flex:none}
 .send[disabled]{opacity:.5;cursor:wait}
-.mt{border-collapse:collapse;margin:8px 0;font-size:13px;width:100%}
+.mt{border-collapse:collapse;margin:8px 0;font-size:12.5px;width:100%;display:block;overflow-x:auto;max-width:100%}
+.msg.a{max-width:100%;min-width:0;overflow-wrap:anywhere}
 .mt th,.mt td{border-bottom:1px solid var(--border);padding:6px 8px;text-align:left}
 .mt th{color:var(--text-2);font-weight:600;font-size:12px}
