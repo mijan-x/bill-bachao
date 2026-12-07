@@ -175,3 +175,8 @@ test("challengeTarget and streak", () => {
   assert.equal(E.streak(["2026-12-06", "2026-12-07"], "2026-12-08"), 2);
   assert.equal(E.streak(["2026-12-05"], "2026-12-08"), 0);
 });
+test("challengeActions: on a cool day the AC action is to keep it off", () => {
+  const c = E.challengeActions(HOME, 25, 26);
+  assert.equal(c.actions[0].id, "acoff:1"); assert.equal(c.actions[0].kwh, Math.round(1.4 * 3 * 0.8 * 100) / 100);
+  assert.ok(!E.challengeActions(HOME, 43, 26).actions.some(a => a.id.startsWith("ac")));
+});

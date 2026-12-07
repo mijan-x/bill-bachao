@@ -294,7 +294,7 @@ function renderToday() {
   // challenge card
   const c = S.challenge;
   if (!c || !list.length) { $("d-challenge").innerHTML = `<h2>Tonight's challenge</h2><p class="hint">${c ? "Add appliances to your meter to join." : "No challenge today."}</p>`; return; }
-  const { safe, actions } = E.challengeActions(list, w?.heat_index_c);
+  const { safe, actions } = E.challengeActions(list, w?.heat_index_c, w?.tmax_c);
   const target = E.challengeTarget(actions, +c.target_kwh);
   const mine = S.entries.find((e) => e.challenge_id === c.id);
   const done = new Set(mine?.actions ?? []);
