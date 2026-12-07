@@ -618,7 +618,7 @@ function renderSolar() {
   $("sol-body").innerHTML = `
     <div class="col">
       <div class="card sol-hero">
-        <span class="eyebrow">A ${p.kw} kW rooftop system could cover</span>
+        <span class="eyebrow" style="text-transform:none;letter-spacing:.02em">A ${p.kw} kW rooftop system could cover</span>
         <div class="big"><b>${p.coverage}%</b><span class="unit">of ${esc(m.label)}'s electricity use<br>(${n0(p.usedMonthKwh)} of ${n0(monthKwh)} kWh a month)</span></div>
         <div class="metrics">
           <div class="stat"><b>${p.kw} kW</b><span>system size</span></div>
