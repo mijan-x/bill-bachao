@@ -181,3 +181,25 @@ body:has(#app:not([hidden])){display:block}
 .acts label span{flex:1}
 .acts label em{font-style:normal;font-size:12px;color:var(--text-2);background:#fff;border-radius:100px;padding:3px 8px;white-space:nowrap}
 .chstats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+
+/* ---------- go solar ---------- */
+.inline-sel{flex-direction:row;align-items:center;gap:8px}
+.inline-sel select{width:auto;padding:10px 14px}
+.solar-grid{display:grid;grid-template-columns:1fr;gap:18px;align-items:start}
+@media (min-width:960px){.solar-grid{grid-template-columns:1.4fr 1fr}}
+.sol-hero{border:1.5px solid var(--green)}
+.sol-hero .big b{font-size:72px;color:var(--green)}
+.metrics{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+@media (min-width:560px){.metrics{grid-template-columns:repeat(4,1fr)}}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.cmp>div{border:1px solid var(--border);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:6px;font-size:13px}
+.cmp>div.on{border:1.5px solid var(--green)}
+.cmp b{font-size:18px}
+.cmp span{color:var(--text-2);font-size:12px}
+.pills{display:flex;flex-wrap:wrap;gap:8px}
+.years{display:flex;align-items:flex-end;gap:6px;height:150px;border-bottom:1px solid var(--border);padding-bottom:2px}
+.years div{flex:1;border-radius:6px 6px 0 0;background:#93B4F5;min-height:3px}
+.years div.paid{background:var(--green)}
+.yl{display:flex;gap:6px;font-size:11px;color:var(--muted)}
+.yl span{flex:1;text-align:center}
+.src{font-size:11px;color:var(--text-2);line-height:1.5}

@@ -109,6 +109,13 @@
 
   // ---------- solar (assumptions are inputs: they live in the solar_assumptions table) ----------
   // a: { sunHours, performanceRatio, costPerKw, daytimeShare, exportCredit }
+  // Share of a home's kWh used in daylight, from appliance periods (day 100%, always/any 50%, evening/night 0%).
+  const DAY_FRACTION = { day: 1, always: 0.5, any: 0.5, evening: 0, night: 0 };
+  function daytimeShare(list) {
+    const tot = list.reduce((s, x) => s + dailyKwh(x), 0);
+    if (!tot) return null;
+    return Math.round((list.reduce((s, x) => s + dailyKwh(x) * (DAY_FRACTION[x.period] ?? 0.5), 0) / tot) * 100) / 100;
+  }
   function solarPlan(monthKwh, category, a, table = TARIFFS) {
     const dayShare = a.daytimeShare, daytimeKwh = monthKwh * dayShare;
     const kwhPerKwMonth = a.sunHours * a.performanceRatio * 30;
@@ -119,7 +126,8 @@
     const gridAfter = bill(category, Math.max(0, monthKwh - used), {}, table).total;
     const saving = r2(gridBefore - gridAfter), cost = kw * a.costPerKw;
     return { kw, coverage: Math.round(coverage * 100), monthlyTkSaved: saving, installCost: Math.round(cost),
-      paybackYears: saving > 0 ? Math.round((cost / (saving * 12)) * 10) / 10 : null };
+      paybackYears: saving > 0 ? Math.round((cost / (saving * 12)) * 10) / 10 : null,
+      genMonthKwh: r2(gen), usedMonthKwh: r2(used), daytimeKwh: r2(daytimeKwh), billBefore: gridBefore, billAfter: gridAfter };
   }
 
   // ---------- meter readings (times are epoch ms; months use the runtime's local calendar) ----------
@@ -250,7 +258,7 @@
     return out;
   }
 
-  root.Energy = { TARIFFS, tariffsFromRows, weatherTips, challengeActions, challengeTarget, streak, usageFromReadings, monthFromReadings, prepaidStatus, bill, marginalRate, dailyKwh, totalDailyKwh, monthlyKwh, shares, slabGuard,
+  root.Energy = { TARIFFS, tariffsFromRows, daytimeShare, weatherTips, challengeActions, challengeTarget, streak, usageFromReadings, monthFromReadings, prepaidStatus, bill, marginalRate, dailyKwh, totalDailyKwh, monthlyKwh, shares, slabGuard,
     costPerKwh, prepaidDaysLeft, recharge, lowBalance, whatIf, solarPlan };
   if (typeof module !== "undefined" && module.exports) module.exports = root.Energy;
 })(typeof window !== "undefined" ? window : globalThis);

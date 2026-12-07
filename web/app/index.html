@@ -56,6 +56,7 @@
     <nav class="sidenav">
       <button data-go="dash" class="nav-i">🏠 <span>Dashboard</span></button>
       <button data-go="read" class="nav-i">📷 <span>Read my meter</span></button>
+      <button data-go="solar" class="nav-i">☀️ <span>Go solar</span></button>
       <button data-go="meter-new" class="nav-i">⚙️ <span>Add a meter</span></button>
       <button data-go="account" class="nav-i">👤 <span>Account</span></button>
     </nav>
@@ -152,6 +153,13 @@
       </div>
     </section>
 
+    <!-- Go solar -->
+    <section id="v-solar" hidden>
+      <div class="topline"><div><h1 class="h-page">Go solar</h1><p class="sub">What a rooftop system could do for your meter, from your own use.</p></div>
+        <label class="inline-sel">Meter<select id="sol-meter"></select></label></div>
+      <div id="sol-body" class="solar-grid"></div>
+    </section>
+
     <!-- Account -->
     <section id="v-account" hidden>
       <div class="topline"><div><h1 class="h-page">Account</h1><p class="sub" id="a-sub"></p></div></div>
@@ -170,6 +178,7 @@
 
   <nav class="tabbar">
     <button data-go="dash">🏠<span>Home</span></button>
+    <button data-go="solar">☀️<span>Solar</span></button>
     <button data-go="read" class="fab" aria-label="Read my meter">📷</button>
     <button data-go="meter-new">⚙️<span>Meters</span></button>
     <button data-go="account">👤<span>Account</span></button>

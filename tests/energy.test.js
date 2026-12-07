@@ -180,3 +180,17 @@ test("challengeActions: on a cool day the AC action is to keep it off", () => {
   assert.equal(c.actions[0].id, "acoff:1"); assert.equal(c.actions[0].kwh, Math.round(1.4 * 3 * 0.8 * 100) / 100);
   assert.ok(!E.challengeActions(HOME, 43, 26).actions.some(a => a.id.startsWith("ac")));
 });
+// ----- solar -----
+test("daytimeShare weights appliances by when they run", () => {
+  assert.equal(E.daytimeShare([{ watts: 1000, hours: 1, period: "day" }, { watts: 1000, hours: 1, period: "evening" }]), 0.5);
+  assert.equal(E.daytimeShare([{ watts: 100, hours: 10, period: "always" }]), 0.5);
+  assert.equal(E.daytimeShare([]), null);
+});
+test("solarPlan: generation used never exceeds daytime use, bills before and after are consistent", () => {
+  const a = { sunHours: 4.5, performanceRatio: 0.75, costPerKw: 70000, daytimeShare: 0.4, exportCredit: 0 };
+  const p = E.solarPlan(381, "home", a);
+  assert.ok(p.usedMonthKwh <= p.daytimeKwh + 1e-9);
+  assert.equal(p.billBefore, E.bill("home", 381).total);
+  assert.equal(p.monthlyTkSaved, Math.round((p.billBefore - p.billAfter) * 100) / 100);
+  assert.equal(p.installCost, p.kw * 70000);
+});

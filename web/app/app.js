@@ -18,22 +18,22 @@ const CAT_LABEL = { home: "Home", business: "Business", industry: "Industry", ag
 const COLORS = ["#F59E0B", "#2563EB", "#0E9F6E", "#93B4F5", "#E0E5EF"];
 
 // ---------------------------------------------------------------- state
-const S = { user: null, profile: null, meters: [], tariffs: E.TARIFFS, tariffRows: [], catalog: [], editing: null, weather: null, weatherErr: "", challenge: null, entries: [] };
+const S = { user: null, profile: null, meters: [], tariffs: E.TARIFFS, tariffRows: [], catalog: [], editing: null, solar: null, weather: null, weatherErr: "", challenge: null, entries: [] };
 
 // ---------------------------------------------------------------- views
-const AUTH_VIEWS = ["v-signup", "v-login"], APP_VIEWS = ["v-dash", "v-meter", "v-read", "v-account"];
+const AUTH_VIEWS = ["v-signup", "v-login"], APP_VIEWS = ["v-dash", "v-meter", "v-read", "v-solar", "v-account"];
 function showAuth(v) { $("app").hidden = true; $("auth").hidden = false; AUTH_VIEWS.forEach((x) => ($(x).hidden = x !== v)); }
 function showApp(v) {
   $("auth").hidden = true; $("app").hidden = false;
   APP_VIEWS.forEach((x) => ($(x).hidden = x !== v));
-  const tab = { "v-dash": "dash", "v-account": "account", "v-read": "read", "v-meter": "meter-new" }[v];
+  const tab = { "v-dash": "dash", "v-account": "account", "v-read": "read", "v-meter": "meter-new", "v-solar": "solar" }[v];
   document.querySelectorAll("[data-go]").forEach((b) => b.classList.toggle("on", b.dataset.go === tab && !b.classList.contains("add-meter")));
   window.scrollTo(0, 0);
 }
 
 // ---------------------------------------------------------------- data
 async function loadAll() {
-  const [{ data: { user } }, prof, meters, tariffs, catalog, ch, entries] = await Promise.all([
+  const [{ data: { user } }, prof, meters, tariffs, catalog, ch, entries, solar] = await Promise.all([
     sb.auth.getUser(),
     sb.from("profiles").select("display_name, username, district, upazila").maybeSingle(),
     sb.from("meters").select("id,label,category,billing,sanctioned_kw,created_at, meter_appliances(id,catalog_id,name,watts,qty,hours,duty,period), recharges(id,amount_tk,balance_after_tk,recharged_on,created_at), readings(id,kwh,balance_tk,source,read_at)").order("created_at"),
@@ -41,7 +41,9 @@ async function loadAll() {
     sb.from("appliance_catalog").select("*").order("name"),
     sb.from("challenges").select("id, day, start_hour, end_hour, target_kwh").eq("day", today()).maybeSingle(),
     sb.from("challenge_entries").select("challenge_id, kwh_moved, actions, challenges(day)").order("created_at", { ascending: false }).limit(90),
+    sb.from("solar_assumptions").select("*").order("effective_from", { ascending: false }).limit(1).maybeSingle(),
   ]);
+  S.solar = solar.data ?? null;
   S.challenge = ch.data ?? null;
   S.entries = entries.data ?? [];
   S.user = user; S.profile = prof.data;
@@ -158,6 +160,7 @@ document.addEventListener("click", (e) => {
   else if (go === "meter-new") openEditor(null);
   else if (go === "account") showApp("v-account");
   else if (go === "read") openRead(null);
+  else if (go === "solar") openSolar();
 });
 
 // ---------------------------------------------------------------- calculations per meter
@@ -589,6 +592,74 @@ $("f-reading").addEventListener("submit", async (e) => {
   if (error) return (err.textContent = "Could not save the reading. Try again.");
   await loadAll(); renderDash(); showApp("v-dash");
 });
+
+// ---------------------------------------------------------------- go solar
+function openSolar() {
+  if (!S.meters.length) return openEditor(null);
+  const sel = $("sol-meter"), prev = sel.value;
+  sel.innerHTML = S.meters.map((m) => `<option value="${m.id}">${esc(m.label)}</option>`).join("");
+  if (prev && S.meters.some((m) => m.id === prev)) sel.value = prev;
+  renderSolar(); showApp("v-solar");
+}
+$("sol-meter").addEventListener("change", () => renderSolar());
+
+function renderSolar() {
+  const m = S.meters.find((x) => x.id === $("sol-meter").value), x = meterMath(m), A = S.solar;
+  if (!A || !x.list.length) { $("sol-body").innerHTML = `<div class="card"><p class="hint">${A ? "Add appliances to this meter first." : "Solar assumptions are not loaded."}</p></div>`; return; }
+  const monthKwh = x.actual ? x.actual.projected : x.month, basis = x.actual ? "your meter readings" : "your appliance list";
+  const share = E.daytimeShare(x.list) ?? +A.daytime_share;
+  const p = E.solarPlan(monthKwh, m.category, { sunHours: +A.sun_hours, performanceRatio: +A.performance_ratio, costPerKw: +A.cost_per_kw, daytimeShare: share, exportCredit: +A.export_credit }, S.tariffs);
+  const today = S.weather?.days?.[0];
+  const sunToday = today?.radiation_mj != null ? today.radiation_mj / 3.6 : null;
+  const years = [...Array(10)].map((_, i) => p.monthlyTkSaved * 12 * (i + 1));
+  const maxY = Math.max(...years, p.installCost) || 1;
+  const fits = x.list.map((a) => ({ name: a.name, day: a.period === "day" || a.period === "any" || a.period === "always" }));
+  const pill = (f) => `<span class="pill ${f.day ? "green" : "amber"}">${f.day ? "☀️" : "🔋"} ${esc(f.name)}${f.day ? "" : " (needs a battery)"}</span>`;
+  $("sol-body").innerHTML = `
+    <div class="col">
+      <div class="card sol-hero">
+        <span class="eyebrow">A ${p.kw} kW rooftop system could cover</span>
+        <div class="big"><b>${p.coverage}%</b><span class="unit">of ${esc(m.label)}'s electricity use<br>(${n0(p.usedMonthKwh)} of ${n0(monthKwh)} kWh a month)</span></div>
+        <div class="metrics">
+          <div class="stat"><b>${p.kw} kW</b><span>system size</span></div>
+          <div class="stat"><b>Tk ${n0(p.monthlyTkSaved)}</b><span>saved a month</span></div>
+          <div class="stat"><b>${p.paybackYears == null ? "—" : `${p.paybackYears} yrs`}</b><span>payback</span></div>
+          <div class="stat"><b>Tk ${n0(p.installCost)}</b><span>installation (est.)</span></div>
+        </div>
+        <div class="cmp">
+          <div><b>Grid only</b><span>Monthly bill</span><b>Tk ${n0(p.billBefore)}</b></div>
+          <div class="on"><b style="color:var(--green)">☀️ Grid + solar</b><span>Monthly bill</span><b>Tk ${n0(p.billAfter)}</b></div>
+        </div>
+        <p class="hint">Sized to your daytime use (${Math.round(share * 100)}% of your kWh, from when your appliances run). Based on ${basis}.</p>
+      </div>
+      <div class="card">
+        <div class="row"><h2>Savings over 10 years</h2><span class="pill green">Paid back from year ${p.paybackYears == null ? "—" : Math.ceil(p.paybackYears)}</span></div>
+        <div class="years">${years.map((v) => `<div class="${v >= p.installCost ? "paid" : ""}" style="height:${(v / maxY) * 100}%" title="Tk ${n0(v)}"></div>`).join("")}</div>
+        <div class="yl">${years.map((_, i) => `<span>Y${i + 1}</span>`).join("")}</div>
+        <p class="hint">Total saved after 10 years: Tk ${n0(years[9])}, against about Tk ${n0(p.installCost)} to install. At today's tariff; panel wear and price changes are not included.</p>
+      </div>
+    </div>
+    <div class="col">
+      <div class="card">
+        <h2>What solar can take over</h2>
+        <div class="pills">${fits.map(pill).join("")}</div>
+        <p class="hint">Daytime loads match solar output. Evening loads need a battery or the grid.</p>
+        ${sunToday != null ? `<div class="note amber">☀️ <span>Today in ${esc(S.weather.place)}: about ${n1(sunToday)} hours of full sun (Open-Meteo). The plan uses the yearly average of ${n1(+A.sun_hours)}.</span></div>` : ""}
+        <div class="note blue">🔌 <span>Battery-backed systems can sell surplus to the grid at Tk 10.50 per unit under the September 2026 scheme. This plan does not count that income.</span></div>
+      </div>
+      <div class="card">
+        <h2>Assumptions</h2>
+        <div class="mini">
+          <div><span>Full-sun hours a day</span><b>${n1(+A.sun_hours)}</b></div>
+          <div><span>System performance</span><b>${Math.round(+A.performance_ratio * 100)}%</b></div>
+          <div><span>Cost per kW</span><b>Tk ${n0(+A.cost_per_kw)}${A.verified ? "" : " ⚠️"}</b></div>
+          <div><span>Daytime share of use</span><b>${Math.round(share * 100)}%</b></div>
+        </div>
+        ${A.verified ? "" : `<div class="note amber">⚠️ <span>The cost per kW is not verified for small home systems. Get an installer quote before deciding.</span></div>`}
+        <p class="src">Sources: ${esc(A.source)}</p>
+      </div>
+    </div>`;
+}
 
 // ---------------------------------------------------------------- router
 async function route() {
