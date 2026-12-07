@@ -10,6 +10,9 @@ const loginEmail = (u) => `${u}@${LOGIN_DOMAIN}`;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const n0 = (x) => Math.round(x).toLocaleString("en-US");
 const n1 = (x) => (Math.round(x * 10) / 10).toLocaleString("en-US");
+// Local calendar date (the database's current_date is UTC, which is a day behind in Dhaka after midnight).
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const fmtDate = (iso) => { const [y, m, d] = String(iso).split("-").map(Number); return y ? new Date(y, m - 1, d).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : ""; };
 const CAT_LABEL = { home: "Home", business: "Business", industry: "Industry", agriculture: "Agriculture" };
 const COLORS = ["#F59E0B", "#2563EB", "#0E9F6E", "#93B4F5", "#E0E5EF"];
 
@@ -223,17 +226,17 @@ function meterCard(m) {
         ${low ? `<div class="note red">🔔 <span><b>Recharge soon.</b> Your balance may run out in under 5 days.</span></div>` : ""}`;
     }
     main += `<form class="inline recharge" data-meter="${m.id}" novalidate><input type="number" inputmode="decimal" min="1" max="100000" step="1" placeholder="Recharge amount, Tk" aria-label="Recharge amount in taka"><button class="btn" type="submit">+ Recharge</button></form>
-      ${x.recent?.length ? `<div class="mini">${x.recent.map((r) => `<div><span>${esc(r.recharged_on)}</span><b>Tk ${n0(r.amount_tk)}</b></div>`).join("")}</div>` : ""}`;
+      ${x.recent?.length ? `<div class="mini">${x.recent.map((r) => `<div><span>Recharged ${esc(fmtDate(r.recharged_on))}</span><b>Tk ${n0(r.amount_tk)}</b></div>`).join("")}</div>` : ""}`;
   }
   const stats = x.list.length ? `<div class="stats"><div class="stat"><b>${n1(x.day)}</b><span>kWh a day</span></div><div class="stat"><b>${n0(x.month)}</b><span>kWh a month</span></div><div class="stat"><b>${x.evening}%</b><span>evening use</span></div></div>` : "";
-  const idea = x.idea ? `<div class="note blue">💡 <span><b>${esc(x.idea.name)}</b> is your biggest user. One hour less a day saves about ${n1(x.idea.dailyKwhSaved)} kWh, or Tk ${n0(x.idea.monthlyTkSaved)} a month.</span></div>` : "";
+  const idea = x.idea ? `<div class="note blue">💡 <span><b>Easiest saving:</b> run the ${esc(x.idea.name.toLowerCase())} one hour less a day. That saves about ${x.idea.dailyKwhSaved < 1 ? x.idea.dailyKwhSaved.toFixed(2) : n1(x.idea.dailyKwhSaved)} kWh a day, or Tk ${n0(x.idea.monthlyTkSaved)} a month.</span></div>` : "";
   const where = x.list.length ? `<div class="card"><h2>Where ${esc(m.label)}'s electricity goes</h2>${donut(x.shares, x.month)}</div>` : "";
   return `<div class="card meter-card">${head}${main}${stats}${idea}<div class="cardrow"><button class="btn ghost" type="button" data-edit="${m.id}">Edit meter and appliances</button></div></div>${where}`;
 }
 
 function renderDash() {
   const p = S.profile, h = new Date().getHours();
-  $("d-daypart").textContent = h < 12 ? "morning" : h < 17 ? "afternoon" : "evening";
+  $("d-daypart").textContent = h >= 5 && h < 12 ? "morning" : h >= 12 && h < 17 ? "afternoon" : "evening";
   $("d-name").textContent = p.display_name.split(" ")[0];
   $("d-sub").textContent = `${p.upazila}, ${p.district} · ${S.meters.length} meter${S.meters.length === 1 ? "" : "s"} · estimates from your appliances`;
   $("d-meters").innerHTML = S.meters.map(meterCard).join("");
@@ -252,7 +255,7 @@ $("d-meters").addEventListener("submit", async (e) => {
   if (!(amt > 0 && amt <= 100000)) { f.querySelector("input").focus(); return; }
   const now = meterMath(m).balance ?? 0;
   f.querySelector("button").disabled = true;
-  const { error } = await sb.from("recharges").insert({ meter_id: m.id, amount_tk: amt, balance_after_tk: Math.round((now + amt) * 100) / 100 });
+  const { error } = await sb.from("recharges").insert({ meter_id: m.id, amount_tk: amt, balance_after_tk: Math.round((now + amt) * 100) / 100, recharged_on: today() });
   if (error) { $("status").textContent = "Could not save the recharge."; f.querySelector("button").disabled = false; return; }
   await loadAll(); renderDash();
 });
@@ -361,7 +364,7 @@ $("f-meter").addEventListener("submit", async (e) => {
       id = data.id;
       const bal = +$("m-balance").value;
       if (d.billing === "prepaid" && bal > 0) {
-        const { error: rErr } = await sb.from("recharges").insert({ meter_id: id, amount_tk: bal, balance_after_tk: bal }); if (rErr) throw rErr;
+        const { error: rErr } = await sb.from("recharges").insert({ meter_id: id, amount_tk: bal, balance_after_tk: bal, recharged_on: today() }); if (rErr) throw rErr;
       }
     }
     const items = d.items.map((a) => ({ meter_id: id, catalog_id: a.catalog_id, name: a.name.trim().slice(0, 40), watts: Math.round(a.watts), qty: a.qty, hours: a.hours, duty: a.duty, period: a.period }));
