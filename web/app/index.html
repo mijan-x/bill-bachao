@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bill Bachao</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main class="screen">
+  <div class="glow a"></div><div class="glow g"></div>
+  <div class="brand"><span class="mark"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B1220" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></svg></span>Bill Bachao</div>
+
+  <!-- 1. Create account -->
+  <section id="v-signup" hidden>
+    <div style="display:flex;flex-direction:column;gap:18px">
+      <span class="tag">Energy Brain for Bangladesh</span>
+      <h1>Cut your bill.<br><span class="g">Cut the carbon.</span></h1>
+      <p class="lead">See where every taka of your electricity goes, flatten the evening peak, and find out what rooftop solar could save you.</p>
+      <div class="chips"><span class="chip">📷 Meter photo</span><span class="chip">🔔 Bill warnings</span><span class="chip">☀️ Solar plan</span></div>
+      <form id="f-signup" class="card" novalidate>
+        <h2>Create your account</h2>
+        <label>Your name<input id="s-name" autocomplete="name" maxlength="60" required placeholder="Rina Akter"></label>
+        <label>District<select id="s-district" required><option value="">Choose district</option></select></label>
+        <label>Upazila or area<input id="s-upazila" maxlength="60" required placeholder="Mirpur"></label>
+        <label>Unique username<input id="s-username" autocapitalize="off" autocomplete="username" maxlength="24" required placeholder="rina_dhaka24"></label>
+        <label>Choose a password
+          <span class="pw"><input id="s-password" type="password" autocomplete="new-password" minlength="8" maxlength="72" required placeholder="At least 8 characters"><button type="button" class="eye" data-for="s-password">Show</button></span>
+        </label>
+        <div class="hint">🔒 No meter number, phone or email needed. Use your username and password to log in on another phone.</div>
+        <div class="err" id="s-err" role="alert"></div>
+        <button class="btn" id="s-btn" type="submit">Create account →</button>
+      </form>
+      <button class="link" id="go-recover" type="button">I already have an account: log in</button>
+    </div>
+  </section>
+
+  <!-- 2. Log in on any device -->
+  <section id="v-login" hidden>
+    <form id="f-login" class="card" novalidate>
+      <h2>Welcome back</h2>
+      <p class="lead" style="font-size:14px">Log in with your username and password.</p>
+      <label>Username<input id="l-username" autocapitalize="off" autocomplete="username" maxlength="24" required></label>
+      <label>Password<span class="pw"><input id="l-password" type="password" autocomplete="current-password" maxlength="72" required><button type="button" class="eye" data-for="l-password">Show</button></span></label>
+      <div class="err" id="l-err" role="alert"></div>
+      <button class="btn" id="l-btn" type="submit">Log in →</button>
+    </form>
+    <button class="link" id="go-signup" type="button">Create a new account instead</button>
+  </section>
+
+  <!-- 3. Signed in (placeholder until the Home dashboard is built) -->
+  <section id="v-home" hidden>
+    <div class="card">
+      <div class="row"><h2>Hello, <span id="h-name"></span></h2><span class="muted" id="h-user"></span></div>
+      <p class="lead" style="font-size:14px">You're signed in. <span id="h-place"></span></p>
+      <details id="h-pwbox"><summary class="link" style="display:inline">Change password</summary>
+        <form id="f-pw" class="stack" novalidate>
+          <label>New password<span class="pw"><input id="p-new" type="password" autocomplete="new-password" minlength="8" maxlength="72" required><button type="button" class="eye" data-for="p-new">Show</button></span></label>
+          <div class="err" id="p-err" role="alert"></div><div class="ok" id="p-ok"></div>
+          <button class="btn ghost" id="p-btn" type="submit">Save new password</button>
+        </form>
+      </details>
+      <button class="link" id="h-out" type="button">Log out of this device</button>
+    </div>
+  </section>
+
+  <p class="muted" id="status" style="text-align:center"></p>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
