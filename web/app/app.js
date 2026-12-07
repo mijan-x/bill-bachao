@@ -21,12 +21,12 @@ const COLORS = ["#F59E0B", "#2563EB", "#0E9F6E", "#93B4F5", "#E0E5EF"];
 const S = { user: null, profile: null, meters: [], tariffs: E.TARIFFS, tariffRows: [], catalog: [], editing: null, solar: null, weather: null, weatherErr: "", challenge: null, entries: [] };
 
 // ---------------------------------------------------------------- views
-const AUTH_VIEWS = ["v-signup", "v-login"], APP_VIEWS = ["v-dash", "v-meter", "v-read", "v-solar", "v-account"];
+const AUTH_VIEWS = ["v-signup", "v-login"], APP_VIEWS = ["v-dash", "v-meter", "v-read", "v-solar", "v-agent", "v-account"];
 function showAuth(v) { $("app").hidden = true; $("auth").hidden = false; AUTH_VIEWS.forEach((x) => ($(x).hidden = x !== v)); }
 function showApp(v) {
   $("auth").hidden = true; $("app").hidden = false;
   APP_VIEWS.forEach((x) => ($(x).hidden = x !== v));
-  const tab = { "v-dash": "dash", "v-account": "account", "v-read": "read", "v-meter": "meter-new", "v-solar": "solar" }[v];
+  const tab = { "v-dash": "dash", "v-account": "account", "v-read": "read", "v-meter": "meter-new", "v-solar": "solar", "v-agent": "agent" }[v];
   document.querySelectorAll("[data-go]").forEach((b) => b.classList.toggle("on", b.dataset.go === tab && !b.classList.contains("add-meter")));
   window.scrollTo(0, 0);
 }
@@ -148,7 +148,7 @@ $("f-pw").addEventListener("submit", async (e) => {
 });
 $("h-out").addEventListener("click", async () => {
   await sb.auth.signOut({ scope: "local" });
-  S.meters = []; S.profile = null;
+  S.meters = []; S.profile = null; AG.msgs = [];
   showAuth("v-login");
 });
 
@@ -161,6 +161,7 @@ document.addEventListener("click", (e) => {
   else if (go === "account") showApp("v-account");
   else if (go === "read") openRead(null);
   else if (go === "solar") openSolar();
+  else if (go === "agent") openAgent();
 });
 
 // ---------------------------------------------------------------- calculations per meter
@@ -660,6 +661,48 @@ function renderSolar() {
       </div>
     </div>`;
 }
+
+// ---------------------------------------------------------------- energy agent
+const AG = { msgs: [], busy: false };
+const TOOL_LABEL = { get_overview: "your meters", estimate_bill: "bill", what_if: "what-if", solar_plan: "solar plan", weather: "weather", tonight_challenge: "tonight's challenge", search_knowledge: "knowledge base" };
+const SUGGEST = ["Will my bill cross the next slab?", "What if I run the AC 1 hour less?", "Is solar worth it for my home?", "What should I do tonight?", "আমার বিল কীভাবে কমাবো?"];
+// Small, safe formatter: escape first, then **bold**, "- " lists and line breaks.
+function fmt(t) {
+  const lines = esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").split(/\n/);
+  let html = "", inList = false;
+  for (const l of lines) {
+    const m = l.match(/^\s*(?:[-•*]|\d+[.)])\s+(.*)$/);
+    if (m) { if (!inList) { html += "<ul>"; inList = true; } html += `<li>${m[1]}</li>`; }
+    else { if (inList) { html += "</ul>"; inList = false; } if (l.trim()) html += `<div>${l}</div>`; }
+  }
+  return html + (inList ? "</ul>" : "");
+}
+function renderAgent() {
+  const log = $("ag-log");
+  log.innerHTML = AG.msgs.length ? AG.msgs.map((m) => m.role === "user" ? `<div class="msg u">${esc(m.content)}</div>`
+    : `<div class="msg a">${m.tools?.length ? `<div class="chips2">${[...new Set(m.tools.map((t) => TOOL_LABEL[t.name] ?? t.name))].map((l) => `<span>⚡ ${esc(l)}</span>`).join("")}</div>` : ""}${fmt(m.content)}${m.sources?.length ? `<div class="src hint">Sources: ${m.sources.map((s) => esc(s.title)).join("; ")}</div>` : ""}</div>`).join("")
+    : `<div class="msg a">Hi ${esc(S.profile?.display_name?.split(" ")[0] ?? "")}! I can check your bill, slab, prepaid balance, solar and tonight's challenge, using your own meters. What would you like to know?</div>`;
+  if (AG.busy) log.innerHTML += `<div class="msg a think">Thinking…</div>`;
+  log.scrollTop = log.scrollHeight;
+  $("ag-sugg").innerHTML = AG.msgs.length > 2 ? "" : SUGGEST.map((q) => `<button type="button" data-q="${esc(q)}">${esc(q)}</button>`).join("");
+}
+function openAgent() { renderAgent(); showApp("v-agent"); $("ag-q").focus(); }
+async function ask(q) {
+  q = q.trim(); if (!q || AG.busy) return;
+  AG.msgs.push({ role: "user", content: q }); AG.busy = true; $("ag-send").disabled = true; renderAgent();
+  try {
+    const { data: { session } } = await sb.auth.getSession();
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/agent`, { method: "POST",
+      headers: { "content-type": "application/json", apikey: SUPABASE_KEY, authorization: `Bearer ${session.access_token}` },
+      body: JSON.stringify({ messages: AG.msgs.map((m) => ({ role: m.role, content: m.content })).slice(-12) }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "The agent could not answer. Try again.");
+    AG.msgs.push({ role: "assistant", content: j.answer, tools: j.tools, sources: j.sources, model: j.model });
+  } catch (x) { AG.msgs.push({ role: "assistant", content: `⚠️ ${x.message}` }); }
+  finally { AG.busy = false; $("ag-send").disabled = false; renderAgent(); }
+}
+$("f-agent").addEventListener("submit", (e) => { e.preventDefault(); const q = $("ag-q").value; $("ag-q").value = ""; ask(q); });
+$("ag-sugg").addEventListener("click", (e) => { const b = e.target.closest("[data-q]"); if (b) ask(b.dataset.q); });
 
 // ---------------------------------------------------------------- router
 async function route() {

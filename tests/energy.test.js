@@ -194,3 +194,9 @@ test("solarPlan: generation used never exceeds daytime use, bills before and aft
   assert.equal(p.monthlyTkSaved, Math.round((p.billBefore - p.billAfter) * 100) / 100);
   assert.equal(p.installCost, p.kw * 70000);
 });
+test("supabase/functions/agent/energy.js is an exact copy of shared/energy.js", () => {
+  const fs = require("node:fs");
+  const a = fs.readFileSync(path.join(__dirname, "..", "shared", "energy.js"), "utf8");
+  const b = fs.readFileSync(path.join(__dirname, "..", "supabase", "functions", "agent", "energy.js"), "utf8");
+  assert.equal(b, a, "run: cp shared/energy.js supabase/functions/agent/energy.js");
+});

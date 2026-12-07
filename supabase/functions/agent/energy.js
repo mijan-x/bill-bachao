@@ -1,0 +1,264 @@
+// Bill Bachao calculation engine (single source of truth for app, agent and tests).
+// Superset of web/logic.js: same residential tariff plus categories, appliances,
+// prepaid balance, slab warning, what-if and solar. Pure functions, no I/O.
+// Rates come from a tariff table (the `tariffs` DB table in production). The built-in
+// TARIFFS.home entry mirrors api/tariff.py (BERC June 2026). Other categories are
+// EXAMPLE values and must be replaced by dated, sourced rows before the demo.
+(function (root) {
+  const r2 = x => Math.round(x * 100) / 100;
+  const VAT = 0.05;
+
+  const TARIFFS = {
+    home: { kind: "slab", verified: true, vat: VAT, lifeline: { max: 50, rate: 4.63 }, demandRate: 0,
+      slabs: [[75, 5.26], [200, 8.5], [300, 9.1], [400, 9.62], [600, 15.01], [Infinity, 17.35]] },
+    business: { kind: "flat", verified: false, vat: VAT, rate: 10.5, peakRate: 13.0, demandRate: 100 },
+    industry: { kind: "flat", verified: false, vat: VAT, rate: 9.5, peakRate: 12.0, demandRate: 120 },
+    agriculture: { kind: "flat", verified: false, vat: VAT, rate: 5.0, peakRate: 5.0, demandRate: 0 },
+  };
+
+  // ---------- bills ----------
+  function slabBill(units, t, kw) {
+    let energy = 0, blocks = [], rate = t.slabs[t.slabs.length - 1][1], toNext = null;
+    if (t.lifeline && units <= t.lifeline.max) {
+      energy = units * t.lifeline.rate; rate = t.lifeline.rate; toNext = t.lifeline.max - units;
+      blocks.push({ from: 0, to: units, units, rate, tk: r2(energy) });
+    } else {
+      let lower = 0;
+      for (const [upper, rt] of t.slabs) {
+        if (units > lower) {
+          const inb = Math.min(units, upper) - lower;
+          energy += inb * rt;
+          blocks.push({ from: lower, to: Math.min(units, upper), units: inb, rate: rt, tk: r2(inb * rt) });
+          if (units <= upper) { rate = rt; toNext = upper === Infinity ? null : upper - units; }
+        }
+        lower = upper;
+      }
+    }
+    const demand = kw * t.demandRate, vat = (energy + demand) * t.vat;
+    return { units, energy: r2(energy), demand: r2(demand), vat: r2(vat), total: r2(energy + demand + vat), blocks, rate, toNext };
+  }
+
+  // units: total kWh; opts.peakUnits: kWh used in peak hours (flat tariffs); opts.kw: sanctioned load
+  function bill(category, units, opts = {}, table = TARIFFS) {
+    const t = table[category];
+    if (!t) throw new Error("unknown category: " + category);
+    const kw = opts.kw || 0;
+    if (t.kind === "slab") { const b = slabBill(units, t, kw); b.category = category; b.verified = !!t.verified; return b; }
+    const peak = Math.min(opts.peakUnits || 0, units), off = units - peak;
+    const energy = off * t.rate + peak * t.peakRate, demand = kw * t.demandRate, vat = (energy + demand) * t.vat;
+    return { category, units, energy: r2(energy), demand: r2(demand), vat: r2(vat), total: r2(energy + demand + vat),
+      blocks: [], rate: t.rate, toNext: null, peakUnits: peak, verified: !!t.verified };
+  }
+
+  function marginalRate(category, units, table = TARIFFS) {
+    const t = table[category];
+    if (t.kind === "flat") return t.rate;
+    if (t.lifeline && units < t.lifeline.max) return t.lifeline.rate;
+    for (const [upper, rt] of t.slabs) if (units < upper) return rt;
+    return t.slabs[t.slabs.length - 1][1];
+  }
+
+  // ---------- appliances ----------
+  // item: { watts, qty=1, hours (per day), duty=1 (share of time actually drawing power) }
+  const dailyKwh = a => (a.watts * (a.qty || 1) * (a.hours || 0) * (a.duty == null ? 1 : a.duty)) / 1000;
+  const totalDailyKwh = list => r2(list.reduce((s, a) => s + dailyKwh(a), 0));
+  const monthlyKwh = (list, days = 30) => r2(totalDailyKwh(list) * days);
+  function shares(list) {
+    const tot = list.reduce((s, a) => s + dailyKwh(a), 0);
+    return list.map(a => ({ name: a.name, kwh: r2(dailyKwh(a)), pct: tot ? Math.round((dailyKwh(a) / tot) * 100) : 0 }));
+  }
+
+  // ---------- postpaid: slab guard ----------
+  // Projects month-end units from usage so far; says when the next slab starts.
+  function slabGuard(category, unitsSoFar, day, daysInMonth, table = TARIFFS) {
+    const perDay = day > 0 ? unitsSoFar / day : 0, projected = perDay * daysInMonth;
+    const t = table[category];
+    if (t.kind !== "slab") return { projected: r2(projected), perDay: r2(perDay), crossing: null };
+    const edges = t.slabs.map(s => s[0]).filter(u => u !== Infinity);
+    const next = edges.find(u => u > unitsSoFar);
+    let crossing = null;
+    if (next !== undefined && projected > next && perDay > 0) {
+      const daysToCross = Math.max(0, (next - unitsSoFar) / perDay);
+      const cut = (projected - next) / Math.max(1, daysInMonth - day);
+      crossing = { threshold: next, daysToCross: Math.ceil(daysToCross), cutPerDay: r2(cut) };
+    }
+    return { projected: r2(projected), perDay: r2(perDay), crossing };
+  }
+
+  // ---------- prepaid ----------
+  const costPerKwh = (category, table = TARIFFS, atUnits = 0) => marginalRate(category, atUnits, table) * (1 + table[category].vat);
+  function prepaidDaysLeft(balanceTk, dayKwh, category, table = TARIFFS) {
+    const perDay = dayKwh * costPerKwh(category, table);
+    return perDay > 0 ? Math.floor(balanceTk / perDay) : null;
+  }
+  function recharge(balanceTk, amountTk, dayKwh, category, table = TARIFFS) {
+    const nb = r2(balanceTk + amountTk);
+    return { balance: nb, daysLeft: prepaidDaysLeft(nb, dayKwh, category, table) };
+  }
+  const lowBalance = (days, warnAt = 5) => days != null && days < warnAt;
+
+  // ---------- what-if ----------
+  // change: { index, hours } or { index, qty }; returns kWh/day and monthly Tk saving
+  function whatIf(list, change, category, monthUnits, table = TARIFFS) {
+    const next = list.map((a, i) => (i === change.index ? Object.assign({}, a, change.hours != null ? { hours: change.hours } : {}, change.qty != null ? { qty: change.qty } : {}) : a));
+    const dayDelta = r2(totalDailyKwh(list) - totalDailyKwh(next));
+    const before = bill(category, monthUnits, {}, table).total;
+    const after = bill(category, Math.max(0, monthUnits - dayDelta * 30), {}, table).total;
+    return { dailyKwhSaved: dayDelta, monthlyTkSaved: r2(before - after) };
+  }
+
+  // ---------- solar (assumptions are inputs: they live in the solar_assumptions table) ----------
+  // a: { sunHours, performanceRatio, costPerKw, daytimeShare, exportCredit }
+  // Share of a home's kWh used in daylight, from appliance periods (day 100%, always/any 50%, evening/night 0%).
+  const DAY_FRACTION = { day: 1, always: 0.5, any: 0.5, evening: 0, night: 0 };
+  function daytimeShare(list) {
+    const tot = list.reduce((s, x) => s + dailyKwh(x), 0);
+    if (!tot) return null;
+    return Math.round((list.reduce((s, x) => s + dailyKwh(x) * (DAY_FRACTION[x.period] ?? 0.5), 0) / tot) * 100) / 100;
+  }
+  function solarPlan(monthKwh, category, a, table = TARIFFS) {
+    const dayShare = a.daytimeShare, daytimeKwh = monthKwh * dayShare;
+    const kwhPerKwMonth = a.sunHours * a.performanceRatio * 30;
+    const kw = Math.max(0.5, Math.round((daytimeKwh / kwhPerKwMonth) * 2) / 2);
+    const gen = kw * kwhPerKwMonth, used = Math.min(gen, daytimeKwh);
+    const coverage = monthKwh ? used / monthKwh : 0;
+    const gridBefore = bill(category, monthKwh, {}, table).total;
+    const gridAfter = bill(category, Math.max(0, monthKwh - used), {}, table).total;
+    const saving = r2(gridBefore - gridAfter), cost = kw * a.costPerKw;
+    return { kw, coverage: Math.round(coverage * 100), monthlyTkSaved: saving, installCost: Math.round(cost),
+      paybackYears: saving > 0 ? Math.round((cost / (saving * 12)) * 10) / 10 : null,
+      genMonthKwh: r2(gen), usedMonthKwh: r2(used), daytimeKwh: r2(daytimeKwh), billBefore: gridBefore, billAfter: gridAfter };
+  }
+
+  // ---------- meter readings (times are epoch ms; months use the runtime's local calendar) ----------
+  const DAY_MS = 864e5;
+  // readings: [{ kwh, at }] (any order; entries without kwh are ignored).
+  // Daily use from the oldest and newest readings within `windowDays`; needs at least half a day between them.
+  function usageFromReadings(readings, now = Date.now(), windowDays = 60) {
+    const rs = readings.filter(r => r.kwh != null && r.at <= now && r.at >= now - windowDays * DAY_MS).sort((a, b) => a.at - b.at);
+    if (rs.length < 2) return { perDay: null, last: rs[rs.length - 1] || null, count: rs.length, spanDays: 0, dropped: false };
+    const first = rs[0], last = rs[rs.length - 1], span = (last.at - first.at) / DAY_MS;
+    if (span < 0.5) return { perDay: null, last, count: rs.length, spanDays: span, dropped: false };
+    const diff = last.kwh - first.kwh;
+    if (diff < 0) return { perDay: null, last, count: rs.length, spanDays: span, dropped: true }; // register went down: replaced meter or a misread
+    return { perDay: r2(diff / span), last, count: rs.length, spanDays: Math.round(span * 10) / 10, dropped: false };
+  }
+  // Units used so far this calendar month and the month-end projection, from readings.
+  // If a reading exists on or before the 1st, the month-start value is interpolated between the two readings around it;
+  // otherwise units so far = daily use x days elapsed (method "pace").
+  function monthFromReadings(readings, now = Date.now()) {
+    const u = usageFromReadings(readings, now);
+    if (u.perDay == null) return null;
+    const d = new Date(now), start = new Date(d.getFullYear(), d.getMonth(), 1).getTime();
+    const daysInMonth = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    const day = (now - start) / DAY_MS;
+    const rs = readings.filter(r => r.kwh != null && r.at <= now).sort((a, b) => a.at - b.at);
+    const before = [...rs].reverse().find(r => r.at <= start), after = rs.find(r => r.at > start);
+    let soFar, method = "pace";
+    if (before && after && after.kwh >= before.kwh) {
+      const atStart = before.kwh + (after.kwh - before.kwh) * ((start - before.at) / (after.at - before.at));
+      soFar = u.last.kwh - atStart; method = "readings";
+    } else soFar = u.perDay * day;
+    return { perDay: u.perDay, unitsSoFar: r2(Math.max(0, soFar)), day: Math.max(1, Math.ceil(day)), elapsed: Math.round(day * 100) / 100, daysInMonth,
+      projected: r2(Math.max(0, soFar) + u.perDay * (daysInMonth - day)), method };
+  }
+  // Prepaid balance from recharges ({ at, balanceAfter }) and balance readings ({ at, balance }).
+  // Spend per day comes from two balance readings with no recharge between them; otherwise from estTkPerDay.
+  function prepaidStatus(recharges, balanceReadings, estTkPerDay, now = Date.now()) {
+    const ev = [...recharges.map(r => ({ at: r.at, bal: r.balanceAfter, kind: "recharge" })),
+                ...balanceReadings.map(r => ({ at: r.at, bal: r.balance, kind: "reading" }))]
+      .filter(e => e.bal != null && e.at <= now).sort((a, b) => a.at - b.at);
+    if (!ev.length) return null;
+    let perDay = estTkPerDay, source = "estimate";
+    for (let i = ev.length - 1; i > 0; i--) {
+      const a = ev[i - 1], b = ev[i];
+      if (b.kind === "recharge") break;
+      if (a.kind === "reading" && b.kind === "reading") {
+        const days = (b.at - a.at) / DAY_MS;
+        if (days >= 0.5 && a.bal > b.bal) { perDay = (a.bal - b.bal) / days; source = "readings"; }
+        break;
+      }
+      if (a.kind === "recharge") break;
+    }
+    const last = ev[ev.length - 1], since = (now - last.at) / DAY_MS;
+    const balance = Math.max(0, last.bal - perDay * since);
+    return { balance: r2(balance), perDayTk: r2(perDay), source, daysLeft: perDay > 0 ? Math.floor(balance / perDay) : null, lastAt: last.at, lastKind: last.kind };
+  }
+
+  // ---------- weather tips and the evening challenge ----------
+  const isAC = a => /(^|\W)AC(\W|$)|air ?con/i.test(a.name || "") || /(^|_)ac(_|$)/.test(a.catalog_id || "");
+  const isLight = a => /light|bulb|tube|lamp/i.test(a.name || "");
+  const isTV = a => /\btv\b|television/i.test(a.name || "");
+  const isFan = a => /fan/i.test(a.name || "") && !isAC(a);
+  const isShiftable = a => a.period !== "always" && /pump|wash|iron|rice cooker|motor|compressor|dryer|geyser|heater/i.test(a.name || "");
+  const kwhIn = (a, hours) => (a.watts * (a.qty || 1) * Math.min(a.hours || 0, hours) * (a.duty == null ? 1 : a.duty)) / 1000;
+  const sum = (xs, f) => xs.reduce((s, x) => s + f(x), 0);
+  const HEAT_DANGER_C = 41; // feels-like temperature; above it we never suggest less cooling
+
+  // w: one forecast day { tmax_c, heat_index_c, rain_mm, rain_prob_pct, humidity_pct, radiation_mj }
+  function weatherTips(w, list) {
+    if (!w) return [];
+    const ac = list.filter(isAC), fans = list.filter(isFan), shift = list.filter(isShiftable);
+    const feels = w.heat_index_c ?? w.tmax_c, rain = (w.rain_mm || 0) >= 5 || (w.rain_prob_pct || 0) >= 60;
+    const acDay = sum(ac, dailyKwh), acPeak = sum(ac, a => kwhIn(a, 4));
+    const tips = [];
+    if (feels >= HEAT_DANGER_C) tips.push({ kind: "heat", title: "Dangerous heat today", kwh: 0,
+      text: "Keep cooling on, especially for children, elders and anyone unwell. Set the AC to 26 to 27°C, close curtains in the afternoon and drink water." });
+    else if (w.tmax_c >= 33 && ac.length) tips.push({ kind: "hot", title: "Hot afternoon: pre-cool before 5 PM", kwh: r2(acPeak * 0.08),
+      text: "Cool the room before the evening peak, then hold the AC at 26°C with the curtains closed." });
+    if (feels < HEAT_DANGER_C && w.tmax_c < 28 && ac.length) tips.push({ kind: "cool", title: "Cool day: the AC can rest", kwh: r2(acDay),
+      text: "It stays below 28°C today. Fans or open windows are enough." });
+    else if (rain && ac.length && w.tmax_c < 33) tips.push({ kind: "rain", title: "Rain today: skip the AC", kwh: r2(acDay * 0.3),
+      text: "Rain cools the air. Fans on low are enough until the evening." });
+    else if (w.tmax_c < 24 && fans.length) tips.push({ kind: "cool", title: "Chilly day: fans on low or off", kwh: r2(sum(fans, dailyKwh) * 0.3), text: "Below 24°C most rooms are comfortable without fans." });
+    if ((w.radiation_mj || 0) >= 15 && (w.rain_prob_pct || 0) < 30 && shift.length) tips.push({ kind: "sun", title: "Sunny day: heavy jobs at midday", kwh: r2(sum(shift, dailyKwh)), moved: true,
+      text: `Run the ${shift.map(a => a.name.toLowerCase()).slice(0, 2).join(" and ")} at midday instead of the evening peak.` });
+    if ((w.humidity_pct || 0) >= 80 && w.tmax_c >= 28 && w.tmax_c < 33 && ac.length && feels < HEAT_DANGER_C) tips.push({ kind: "humid", title: "Humid day: use dry mode", kwh: r2(acDay * 0.1),
+      text: "The AC's dry mode with a fan feels cool at a lower power." });
+    return tips.slice(0, 2);
+  }
+
+  // Actions that move or cut use in the 6 to 10 PM peak, from the user's own appliances.
+  // tmaxC: the day's high; below 28°C the AC action becomes "keep it off".
+  function challengeActions(list, feelsLikeC, tmaxC) {
+    const out = [], safe = feelsLikeC == null || feelsLikeC < HEAT_DANGER_C, cool = tmaxC != null && tmaxC < 28;
+    list.forEach((a, i) => {
+      if (isAC(a) && safe && cool) out.push({ id: `acoff:${i}`, label: `Keep the ${a.name} off tonight (fans are enough)`, kwh: r2(kwhIn(a, 4)) });
+      else if (isAC(a) && safe) out.push({ id: `ac:${i}`, label: `Set the ${a.name} 2°C warmer (26°C) from 6 to 10 PM`, kwh: r2(kwhIn(a, 4) * 0.08) });
+      else if (isShiftable(a)) out.push({ id: `shift:${i}`, label: `Run the ${a.name.toLowerCase()} after 10 PM`, kwh: r2(dailyKwh(a)) });
+      else if (isLight(a)) out.push({ id: `light:${i}`, label: "Switch off lights in empty rooms", kwh: r2(kwhIn(a, 4) * 0.25) });
+      else if (isTV(a)) out.push({ id: `tv:${i}`, label: "One hour less TV tonight", kwh: r2((a.watts * (a.qty || 1)) / 1000) });
+    });
+    out.push({ id: "standby", label: "Unplug chargers and standby devices", kwh: 0.05 });
+    return { safe, actions: out.filter(a => a.kwh > 0) };
+  }
+  // A reachable target: the day's target, or 60% of what this home can move if that is less.
+  const challengeTarget = (actions, base = 1.2) => Math.max(0.2, Math.min(base, Math.round(sum(actions, a => a.kwh) * 0.6 * 10) / 10));
+  // days: ISO dates with an entry that moved energy; counts back from today (or from yesterday if today is not logged yet).
+  function streak(days, todayIso) {
+    const set = new Set(days), d = new Date(todayIso + "T12:00:00Z");
+    if (!set.has(todayIso)) d.setUTCDate(d.getUTCDate() - 1);
+    let n = 0;
+    while (set.has(d.toISOString().slice(0, 10))) { n++; d.setUTCDate(d.getUTCDate() - 1); }
+    return n;
+  }
+
+  // ---------- load tariff rows from the DB (`tariffs` table) ----------
+  // rows: [{ category, kind, data, verified, effective_from }]; latest row per category wins.
+  // A null upper bound in data.slabs means "no limit".
+  function tariffsFromRows(rows) {
+    const out = {}, seen = {};
+    for (const r of rows) {
+      if (seen[r.category] && seen[r.category] >= r.effective_from) continue;
+      seen[r.category] = r.effective_from;
+      const d = Object.assign({ kind: r.kind, verified: !!r.verified, source: r.source }, r.data);
+      if (d.slabs) d.slabs = d.slabs.map(([u, rt]) => [u == null ? Infinity : u, rt]);
+      out[r.category] = d;
+    }
+    return out;
+  }
+
+  root.Energy = { TARIFFS, tariffsFromRows, daytimeShare, weatherTips, challengeActions, challengeTarget, streak, usageFromReadings, monthFromReadings, prepaidStatus, bill, marginalRate, dailyKwh, totalDailyKwh, monthlyKwh, shares, slabGuard,
+    costPerKwh, prepaidDaysLeft, recharge, lowBalance, whatIf, solarPlan };
+  if (typeof module !== "undefined" && module.exports) module.exports = root.Energy;
+})(typeof window !== "undefined" ? window : globalThis);
