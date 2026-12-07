@@ -73,7 +73,7 @@ $("f-signup").addEventListener("submit", async (e) => {
     }
     await callAccount({ action: "register", display_name: name, username, district, upazila, password });
     // Log in with the new password so this device holds a normal (non-anonymous) session.
-    await sb.auth.signOut({ scope: "local" });
+    // (No sign-out first: setting the password already ended the anonymous session on the server.)
     const { error } = await sb.auth.signInWithPassword({ email: loginEmail(username), password });
     if (error) throw new Error("Account created. Please log in.");
     $("s-password").value = "";
