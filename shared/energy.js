@@ -177,6 +177,62 @@
     return { balance: r2(balance), perDayTk: r2(perDay), source, daysLeft: perDay > 0 ? Math.floor(balance / perDay) : null, lastAt: last.at, lastKind: last.kind };
   }
 
+  // ---------- weather tips and the evening challenge ----------
+  const isAC = a => /(^|\W)AC(\W|$)|air ?con/i.test(a.name || "") || /(^|_)ac(_|$)/.test(a.catalog_id || "");
+  const isLight = a => /light|bulb|tube|lamp/i.test(a.name || "");
+  const isTV = a => /\btv\b|television/i.test(a.name || "");
+  const isFan = a => /fan/i.test(a.name || "") && !isAC(a);
+  const isShiftable = a => a.period !== "always" && /pump|wash|iron|rice cooker|motor|compressor|dryer|geyser|heater/i.test(a.name || "");
+  const kwhIn = (a, hours) => (a.watts * (a.qty || 1) * Math.min(a.hours || 0, hours) * (a.duty == null ? 1 : a.duty)) / 1000;
+  const sum = (xs, f) => xs.reduce((s, x) => s + f(x), 0);
+  const HEAT_DANGER_C = 41; // feels-like temperature; above it we never suggest less cooling
+
+  // w: one forecast day { tmax_c, heat_index_c, rain_mm, rain_prob_pct, humidity_pct, radiation_mj }
+  function weatherTips(w, list) {
+    if (!w) return [];
+    const ac = list.filter(isAC), fans = list.filter(isFan), shift = list.filter(isShiftable);
+    const feels = w.heat_index_c ?? w.tmax_c, rain = (w.rain_mm || 0) >= 5 || (w.rain_prob_pct || 0) >= 60;
+    const acDay = sum(ac, dailyKwh), acPeak = sum(ac, a => kwhIn(a, 4));
+    const tips = [];
+    if (feels >= HEAT_DANGER_C) tips.push({ kind: "heat", title: "Dangerous heat today", kwh: 0,
+      text: "Keep cooling on, especially for children, elders and anyone unwell. Set the AC to 26 to 27°C, close curtains in the afternoon and drink water." });
+    else if (w.tmax_c >= 33 && ac.length) tips.push({ kind: "hot", title: "Hot afternoon: pre-cool before 5 PM", kwh: r2(acPeak * 0.08),
+      text: "Cool the room before the evening peak, then hold the AC at 26°C with the curtains closed." });
+    if (feels < HEAT_DANGER_C && w.tmax_c < 28 && ac.length) tips.push({ kind: "cool", title: "Cool day: the AC can rest", kwh: r2(acDay),
+      text: "It stays below 28°C today. Fans or open windows are enough." });
+    else if (rain && ac.length && w.tmax_c < 33) tips.push({ kind: "rain", title: "Rain today: skip the AC", kwh: r2(acDay * 0.3),
+      text: "Rain cools the air. Fans on low are enough until the evening." });
+    else if (w.tmax_c < 24 && fans.length) tips.push({ kind: "cool", title: "Chilly day: fans on low or off", kwh: r2(sum(fans, dailyKwh) * 0.3), text: "Below 24°C most rooms are comfortable without fans." });
+    if ((w.radiation_mj || 0) >= 15 && (w.rain_prob_pct || 0) < 30 && shift.length) tips.push({ kind: "sun", title: "Sunny day: heavy jobs at midday", kwh: r2(sum(shift, dailyKwh)), moved: true,
+      text: `Run the ${shift.map(a => a.name.toLowerCase()).slice(0, 2).join(" and ")} at midday instead of the evening peak.` });
+    if ((w.humidity_pct || 0) >= 80 && w.tmax_c >= 28 && w.tmax_c < 33 && ac.length && feels < HEAT_DANGER_C) tips.push({ kind: "humid", title: "Humid day: use dry mode", kwh: r2(acDay * 0.1),
+      text: "The AC's dry mode with a fan feels cool at a lower power." });
+    return tips.slice(0, 2);
+  }
+
+  // Actions that move or cut use in the 6 to 10 PM peak, from the user's own appliances.
+  function challengeActions(list, feelsLikeC) {
+    const out = [], safe = feelsLikeC == null || feelsLikeC < HEAT_DANGER_C;
+    list.forEach((a, i) => {
+      if (isAC(a) && safe) out.push({ id: `ac:${i}`, label: `Set the ${a.name} 2°C warmer (26°C) from 6 to 10 PM`, kwh: r2(kwhIn(a, 4) * 0.08) });
+      else if (isShiftable(a)) out.push({ id: `shift:${i}`, label: `Run the ${a.name.toLowerCase()} after 10 PM`, kwh: r2(dailyKwh(a)) });
+      else if (isLight(a)) out.push({ id: `light:${i}`, label: "Switch off lights in empty rooms", kwh: r2(kwhIn(a, 4) * 0.25) });
+      else if (isTV(a)) out.push({ id: `tv:${i}`, label: "One hour less TV tonight", kwh: r2((a.watts * (a.qty || 1)) / 1000) });
+    });
+    out.push({ id: "standby", label: "Unplug chargers and standby devices", kwh: 0.05 });
+    return { safe, actions: out.filter(a => a.kwh > 0) };
+  }
+  // A reachable target: the day's target, or 60% of what this home can move if that is less.
+  const challengeTarget = (actions, base = 1.2) => Math.max(0.2, Math.min(base, Math.round(sum(actions, a => a.kwh) * 0.6 * 10) / 10));
+  // days: ISO dates with an entry that moved energy; counts back from today (or from yesterday if today is not logged yet).
+  function streak(days, todayIso) {
+    const set = new Set(days), d = new Date(todayIso + "T12:00:00Z");
+    if (!set.has(todayIso)) d.setUTCDate(d.getUTCDate() - 1);
+    let n = 0;
+    while (set.has(d.toISOString().slice(0, 10))) { n++; d.setUTCDate(d.getUTCDate() - 1); }
+    return n;
+  }
+
   // ---------- load tariff rows from the DB (`tariffs` table) ----------
   // rows: [{ category, kind, data, verified, effective_from }]; latest row per category wins.
   // A null upper bound in data.slabs means "no limit".
@@ -192,7 +248,7 @@
     return out;
   }
 
-  root.Energy = { TARIFFS, tariffsFromRows, usageFromReadings, monthFromReadings, prepaidStatus, bill, marginalRate, dailyKwh, totalDailyKwh, monthlyKwh, shares, slabGuard,
+  root.Energy = { TARIFFS, tariffsFromRows, weatherTips, challengeActions, challengeTarget, streak, usageFromReadings, monthFromReadings, prepaidStatus, bill, marginalRate, dailyKwh, totalDailyKwh, monthlyKwh, shares, slabGuard,
     costPerKwh, prepaidDaysLeft, recharge, lowBalance, whatIf, solarPlan };
   if (typeof module !== "undefined" && module.exports) module.exports = root.Energy;
 })(typeof window !== "undefined" ? window : globalThis);

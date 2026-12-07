@@ -18,7 +18,7 @@ const CAT_LABEL = { home: "Home", business: "Business", industry: "Industry", ag
 const COLORS = ["#F59E0B", "#2563EB", "#0E9F6E", "#93B4F5", "#E0E5EF"];
 
 // ---------------------------------------------------------------- state
-const S = { user: null, profile: null, meters: [], tariffs: E.TARIFFS, tariffRows: [], catalog: [], editing: null };
+const S = { user: null, profile: null, meters: [], tariffs: E.TARIFFS, tariffRows: [], catalog: [], editing: null, weather: null, weatherErr: "", challenge: null, entries: [] };
 
 // ---------------------------------------------------------------- views
 const AUTH_VIEWS = ["v-signup", "v-login"], APP_VIEWS = ["v-dash", "v-meter", "v-read", "v-account"];
@@ -33,13 +33,17 @@ function showApp(v) {
 
 // ---------------------------------------------------------------- data
 async function loadAll() {
-  const [{ data: { user } }, prof, meters, tariffs, catalog] = await Promise.all([
+  const [{ data: { user } }, prof, meters, tariffs, catalog, ch, entries] = await Promise.all([
     sb.auth.getUser(),
     sb.from("profiles").select("display_name, username, district, upazila").maybeSingle(),
     sb.from("meters").select("id,label,category,billing,sanctioned_kw,created_at, meter_appliances(id,catalog_id,name,watts,qty,hours,duty,period), recharges(id,amount_tk,balance_after_tk,recharged_on,created_at), readings(id,kwh,balance_tk,source,read_at)").order("created_at"),
     sb.from("tariffs").select("category,kind,data,source,verified,effective_from"),
     sb.from("appliance_catalog").select("*").order("name"),
+    sb.from("challenges").select("id, day, start_hour, end_hour, target_kwh").eq("day", today()).maybeSingle(),
+    sb.from("challenge_entries").select("challenge_id, kwh_moved, actions, challenges(day)").order("created_at", { ascending: false }).limit(90),
   ]);
+  S.challenge = ch.data ?? null;
+  S.entries = entries.data ?? [];
   S.user = user; S.profile = prof.data;
   S.meters = meters.data ?? [];
   S.tariffRows = tariffs.data ?? [];
@@ -260,6 +264,71 @@ function meterCard(m) {
   return `<div class="card meter-card">${head}${main}${stats}${idea}<div class="cardrow"><button class="btn" type="button" data-read="${m.id}">📷 Read meter</button><button class="btn ghost" type="button" data-edit="${m.id}">Edit meter</button></div></div>${where}`;
 }
 
+// ---------------------------------------------------------------- weather and evening challenge
+const allAppliances = () => S.meters.flatMap((m) => (m.meter_appliances ?? []).map(toEngine));
+async function loadWeather() {
+  try {
+    const { data: { session } } = await sb.auth.getSession();
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/weather`, { method: "POST", headers: { apikey: SUPABASE_KEY, authorization: `Bearer ${session.access_token}` } });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "Weather is not available right now.");
+    S.weather = j; S.weatherErr = "";
+  } catch (x) { S.weather = null; S.weatherErr = x.message; }
+  if (!$("v-dash").hidden) renderToday();
+}
+const wIcon = (d) => (d.heat_index_c >= 41 ? "🥵" : (d.rain_mm ?? 0) >= 5 || (d.rain_prob_pct ?? 0) >= 60 ? "🌧️" : (d.radiation_mj ?? 0) >= 15 ? "☀️" : "⛅");
+const dayName = (iso, i) => (i === 0 ? "Today" : i === 1 ? "Tomorrow" : new Date(iso + "T12:00:00").toLocaleDateString("en-GB", { weekday: "short" }));
+
+function renderToday() {
+  const list = allAppliances(), w = S.weather?.days?.[0] ?? null;
+  // weather card
+  if (!S.weather) {
+    $("d-weather").innerHTML = `<h2>Weather tips</h2><p class="hint">${esc(S.weatherErr || "Loading the forecast for your area…")}</p>`;
+  } else {
+    const tips = E.weatherTips(w, list);
+    $("d-weather").innerHTML = `<div class="wx"><div class="ic">${wIcon(w)}</div><div><b>${Math.round(w.tmax_c)}°C today</b><div class="hint">Feels like ${Math.round(w.heat_index_c)}°C · rain ${w.rain_prob_pct ?? 0}% · ${esc(S.weather.place)}</div></div></div>
+      ${tips.length ? tips.map((t) => `<div class="tip"><b>${esc(t.title)}</b><span>${esc(t.text)}${t.kwh > 0 ? ` ${t.moved ? "Moves" : "Saves"} about ${t.kwh < 1 ? t.kwh.toFixed(2) : n1(t.kwh)} kWh${t.moved ? " out of the peak" : ""}.` : ""}</span></div>`).join("") : `<div class="tip"><b>No special tip today</b><span>Normal weather for your appliances.</span></div>`}
+      <div class="wdays">${S.weather.days.map((d, i) => `<div><span>${dayName(d.day, i)}</span><b>${wIcon(d)} ${Math.round(d.tmax_c)}° / ${Math.round(d.tmin_c)}°</b></div>`).join("")}</div>
+      <p class="hint">Forecast: Open-Meteo</p>`;
+  }
+  // challenge card
+  const c = S.challenge;
+  if (!c || !list.length) { $("d-challenge").innerHTML = `<h2>Tonight's challenge</h2><p class="hint">${c ? "Add appliances to your meter to join." : "No challenge today."}</p>`; return; }
+  const { safe, actions } = E.challengeActions(list, w?.heat_index_c);
+  const target = E.challengeTarget(actions, +c.target_kwh);
+  const mine = S.entries.find((e) => e.challenge_id === c.id);
+  const done = new Set(mine?.actions ?? []);
+  const moved = actions.filter((a) => done.has(a.id)).reduce((s, a) => s + a.kwh, 0);
+  const days = S.entries.filter((e) => +e.kwh_moved > 0 && e.challenges?.day).map((e) => e.challenges.day);
+  const points = S.entries.reduce((s, e) => s + Math.round(+e.kwh_moved * 100), 0);
+  const h = new Date().getHours(), when = h < c.start_hour ? `Tonight · ${c.start_hour - 12} to ${c.end_hour - 12} PM` : h < c.end_hour ? "Happening now" : "Log what you did tonight";
+  $("d-challenge").innerHTML = `<div class="row"><div><h2>Tonight's challenge</h2><p class="hint">${when} · ease the evening peak</p></div><span class="pill ${safe ? "green" : "red"}">${safe ? "✓ Safe to join" : "🥵 Too hot"}</span></div>
+    ${safe ? "" : `<div class="note red">🥵 <span>It feels like ${Math.round(w.heat_index_c)}°C. Keep cooling on tonight; only the other actions count.</span></div>`}
+    <div><div class="bar"><i style="width:${Math.min(100, (moved / target) * 100)}%"></i></div><div class="barlbl"><span><b id="ch-moved">${moved.toFixed(1)}</b> of ${target.toFixed(1)} kWh moved</span><span>${moved >= target ? "🎉 Goal reached" : ""}</span></div></div>
+    <form id="f-challenge" class="acts">${actions.map((a) => `<label><input type="checkbox" value="${esc(a.id)}" data-kwh="${a.kwh}" ${done.has(a.id) ? "checked" : ""}><span>${esc(a.label)}</span><em>−${a.kwh < 1 ? a.kwh.toFixed(2) : n1(a.kwh)} kWh</em></label>`).join("")}
+      <button class="btn" type="submit" id="ch-save">${mine ? "Update tonight's actions" : "Join tonight"} ✓</button></form>
+    <div class="chstats"><div class="stat"><b>${points}</b><span>points</span></div><div class="stat"><b>${E.streak(days, today())}</b><span>night streak</span></div><div class="stat"><b>${n1(S.entries.reduce((s, e) => s + +e.kwh_moved, 0))}</b><span>kWh moved in total</span></div></div>
+    <p class="hint">kWh figures are estimates from your appliances.</p>`;
+}
+
+document.addEventListener("change", (e) => {
+  const f = e.target.closest("#f-challenge"); if (!f) return;
+  const moved = [...f.querySelectorAll("input:checked")].reduce((s, i) => s + +i.dataset.kwh, 0);
+  $("ch-moved").textContent = moved.toFixed(1);
+});
+document.addEventListener("submit", async (e) => {
+  const f = e.target.closest("#f-challenge"); if (!f) return;
+  e.preventDefault();
+  const checked = [...f.querySelectorAll("input:checked")], ids = checked.map((i) => i.value);
+  const kwh = Math.round(checked.reduce((s, i) => s + +i.dataset.kwh, 0) * 10) / 10;
+  $("ch-save").disabled = true;
+  const { error } = await sb.from("challenge_entries").upsert(
+    { challenge_id: S.challenge.id, owner_id: S.user.id, meter_id: S.meters[0]?.id ?? null, kwh_moved: kwh, actions: ids },
+    { onConflict: "challenge_id,owner_id" });
+  if (error) { $("ch-save").disabled = false; $("status").textContent = "Could not save tonight's actions."; return; }
+  await loadAll(); renderToday();
+});
+
 function renderDash() {
   const p = S.profile, h = new Date().getHours();
   $("d-daypart").textContent = h >= 5 && h < 12 ? "morning" : h >= 12 && h < 17 ? "afternoon" : "evening";
@@ -267,6 +336,7 @@ function renderDash() {
   const fromReadings = S.meters.some((m) => meterMath(m).actual);
   $("d-sub").textContent = `${p.upazila}, ${p.district} · ${S.meters.length} meter${S.meters.length === 1 ? "" : "s"} · ${fromReadings ? "from your meter readings and appliances" : "estimates from your appliances"}`;
   $("d-meters").innerHTML = S.meters.map(meterCard).join("");
+  renderToday();
   $("me-initial").textContent = p.display_name[0]?.toUpperCase() ?? "?";
   $("me-user").textContent = p.username; $("me-place").textContent = `${p.upazila}, ${p.district}`;
   $("a-sub").textContent = `@${p.username} · ${p.upazila}, ${p.district}`;
@@ -398,6 +468,7 @@ $("f-meter").addEventListener("submit", async (e) => {
     const items = d.items.map((a) => ({ meter_id: id, catalog_id: a.catalog_id, name: a.name.trim().slice(0, 40), watts: Math.round(a.watts), qty: a.qty, hours: a.hours, duty: a.duty, period: a.period }));
     const { error: aErr } = await sb.from("meter_appliances").insert(items); if (aErr) throw aErr;
     await loadAll(); renderDash(); showApp("v-dash");
+    if (!S.weather) loadWeather();
   } catch (x) { err.textContent = "Could not save. Check your connection and try again."; console.error(x); }
   finally { $("m-save").disabled = false; }
 });
@@ -527,6 +598,7 @@ async function route() {
   if (!S.profile) return showAuth("v-signup"); // anonymous session from an unfinished signup: reuse it
   renderDash();
   if (!S.meters.length) openEditor(null); else showApp("v-dash");
+  loadWeather();
 }
 
 route().catch((x) => { console.error(x); showAuth("v-signup"); });

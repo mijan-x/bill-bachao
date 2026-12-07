@@ -136,3 +136,42 @@ test("prepaidStatus: after a recharge, the estimate is used until new readings a
   assert.equal(p.source, "estimate"); assert.equal(p.balance, 2000 - 160); assert.equal(p.lastKind, "recharge");
   assert.equal(E.prepaidStatus([], [], 80, at(2026, 12, 7)), null);
 });
+// ----- weather tips and challenge -----
+const HOME = [
+  { name: "Ceiling fan", watts: 70, qty: 3, hours: 8, period: "any" },
+  { name: "Split AC, 1.5 ton", catalog_id: "split_ac_15t", watts: 1400, qty: 1, hours: 3, duty: 0.8, period: "evening" },
+  { name: "Refrigerator", watts: 150, qty: 1, hours: 24, duty: 0.4, period: "always" },
+  { name: "LED light", watts: 12, qty: 6, hours: 6, period: "evening" },
+  { name: "Washing machine", watts: 500, qty: 1, hours: 1, period: "any" },
+  { name: "LED TV", watts: 80, qty: 1, hours: 4, period: "evening" },
+];
+test("weatherTips: dangerous heat never suggests less cooling", () => {
+  const t = E.weatherTips({ tmax_c: 38, heat_index_c: 44, rain_mm: 0, radiation_mj: 22, humidity_pct: 70 }, HOME);
+  assert.equal(t[0].kind, "heat"); assert.equal(t[0].kwh, 0);
+  assert.ok(!t.some(x => x.kind === "cool" || x.kind === "rain" || x.kind === "humid"));
+});
+test("weatherTips: a cool winter day lets the AC rest; sunny day moves the washer", () => {
+  const t = E.weatherTips({ tmax_c: 26, heat_index_c: 25.4, rain_mm: 0, rain_prob_pct: 0, radiation_mj: 15.2, humidity_pct: 64 }, HOME);
+  assert.deepEqual(t.map(x => x.kind), ["cool", "sun"]);
+  assert.equal(t[0].kwh, E.dailyKwh(HOME[1])); assert.equal(t[1].moved, true);
+});
+test("weatherTips: rain on a warm day; nothing for a home without AC on a mild dry day", () => {
+  assert.equal(E.weatherTips({ tmax_c: 31, heat_index_c: 35, rain_mm: 12, radiation_mj: 8, humidity_pct: 90 }, HOME)[0].kind, "rain");
+  assert.deepEqual(E.weatherTips({ tmax_c: 30, heat_index_c: 32, rain_mm: 0, radiation_mj: 10 }, [HOME[2]]), []);
+  assert.deepEqual(E.weatherTips(null, HOME), []);
+});
+test("challengeActions: actions from the user's appliances, AC action dropped in dangerous heat", () => {
+  const ok = E.challengeActions(HOME, 30);
+  assert.equal(ok.safe, true);
+  assert.deepEqual(ok.actions.map(a => a.id.split(":")[0]), ["ac", "light", "shift", "tv", "standby"]);
+  assert.equal(ok.actions[0].kwh, Math.round(1.4 * 3 * 0.8 * 0.08 * 100) / 100);
+  const hot = E.challengeActions(HOME, 43);
+  assert.equal(hot.safe, false); assert.ok(!hot.actions.some(a => a.id.startsWith("ac:")));
+});
+test("challengeTarget and streak", () => {
+  assert.equal(E.challengeTarget([{ kwh: 0.5 }, { kwh: 0.3 }]), 0.5);
+  assert.equal(E.challengeTarget([{ kwh: 3 }]), 1.2);
+  assert.equal(E.streak(["2026-12-06", "2026-12-07", "2026-12-08"], "2026-12-08"), 3);
+  assert.equal(E.streak(["2026-12-06", "2026-12-07"], "2026-12-08"), 2);
+  assert.equal(E.streak(["2026-12-05"], "2026-12-08"), 0);
+});

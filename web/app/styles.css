@@ -160,3 +160,24 @@ body:has(#app:not([hidden])){display:block}
 .hist div{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--border);padding-bottom:8px}
 .hist div:last-child{border-bottom:0}
 .hist span{color:var(--text-2)}
+
+/* ---------- weather and challenge ---------- */
+.today-grid{display:grid;grid-template-columns:1fr;gap:18px}
+@media (min-width:960px){.today-grid{grid-template-columns:1fr 1fr}}
+#d-weather{background:rgba(37,99,235,.06)}
+.wx{display:flex;gap:14px;align-items:center}
+.wx .ic{width:48px;height:48px;border-radius:14px;background:rgba(37,99,235,.14);display:grid;place-items:center;font-size:24px;flex:none}
+.wx b{font-size:17px}
+.wdays{display:flex;gap:8px}
+.wdays div{flex:1;background:var(--bg-surface);border-radius:14px;padding:8px 10px;font-size:12px;display:flex;flex-direction:column;gap:2px}
+.wdays span{color:var(--text-2)}
+.tip{display:flex;flex-direction:column;gap:2px;border-top:1px solid var(--border);padding-top:10px}
+.tip b{font-size:14px}
+.tip span{font-size:13px;color:var(--text-2);line-height:1.45}
+#d-challenge{border:1.5px solid var(--amber)}
+.acts{display:flex;flex-direction:column;gap:8px}
+.acts label{flex-direction:row;align-items:center;gap:10px;font-size:14px;color:var(--text);background:var(--bg-elevated);border-radius:14px;padding:10px 12px;cursor:pointer}
+.acts input{width:20px;height:20px;accent-color:var(--green);flex:none}
+.acts label span{flex:1}
+.acts label em{font-style:normal;font-size:12px;color:var(--text-2);background:#fff;border-radius:100px;padding:3px 8px;white-space:nowrap}
+.chstats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
