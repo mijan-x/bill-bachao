@@ -25,7 +25,10 @@ Rules:
 - Business, industry and agriculture rates are placeholders until verified: say so when you quote them.
 - Safety: never advise an AC above 27°C, never advise turning cooling off in dangerous heat (feels like 41°C or more), and never give medical advice (emergency: call 999).
 - For general advice (peak hours, safe cooling, tariff rules, app help) use search_knowledge and name the source title.
-- Reply in the user's language (Bangla or English). Be brief: at most 6 short sentences or a short list. Write money as "Tk 1,234".`;
+- Do not state any figure (percentages, kWh, taka, hours, temperatures) that did not come from a tool result. Advice must fit the user's own appliances from get_overview.
+- Cooling advice: AC at 26 to 27°C. The evening peak is about 7 to 11 PM; heavy jobs move to after 11 PM.
+- Reply in the language of the user's LATEST message: English question means an English answer, Bangla question means a Bangla answer.
+- Be brief: at most 6 short sentences or a short list. Write money as "Tk 1,234".`;
 
 const TOOLS = [
   { name: "get_overview", description: "The user's meters with category, billing, appliances, estimated and measured use, projected bill, slab position and prepaid balance.", parameters: { type: "object", properties: {} } },
@@ -33,7 +36,7 @@ const TOOLS = [
   { name: "what_if", description: "Change one appliance's hours per day or quantity and get the kWh and taka saved per month.", parameters: { type: "object", properties: { meter: { type: "string" }, appliance: { type: "string", description: "Appliance name, e.g. 'AC'" }, hours_per_day: { type: "number" }, quantity: { type: "integer" } }, required: ["appliance"] } },
   { name: "solar_plan", description: "Rooftop solar size, coverage, monthly saving and payback for a meter.", parameters: { type: "object", properties: { meter: { type: "string" } } } },
   { name: "weather", description: "Forecast for the user's area (3 days) and weather tips for their appliances.", parameters: { type: "object", properties: {} } },
-  { name: "tonight_challenge", description: "Tonight's 6 to 10 PM challenge: actions from the user's appliances and kWh each moves.", parameters: { type: "object", properties: {} } },
+  { name: "tonight_challenge", description: "Tonight's 7 to 11 PM challenge: actions from the user's appliances and kWh each moves.", parameters: { type: "object", properties: {} } },
   { name: "search_knowledge", description: "Search Bill Bachao's knowledge base (tariff rules, peak hours, safe cooling, app help).", parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } },
 ].map((f) => ({ type: "function", function: f }));
 
@@ -129,7 +132,7 @@ async function runTool(c: Ctx, name: string, args: any): Promise<unknown> {
       const days = await weatherDays(c), d0 = days[0];
       const list = c.meters.flatMap((m) => (m.meter_appliances ?? []).map(toEngine));
       const ch = E.challengeActions(list, d0 ? +d0.heat_index_c : null, d0 ? +d0.tmax_c : null);
-      return { window: "6 to 10 PM", safe_to_cut_cooling: ch.safe, target_kwh: E.challengeTarget(ch.actions), actions: ch.actions.map((a: any) => ({ action: a.label, kwh: a.kwh })) };
+      return { window: "7 to 11 PM", safe_to_cut_cooling: ch.safe, target_kwh: E.challengeTarget(ch.actions), actions: ch.actions.map((a: any) => ({ action: a.label, kwh: a.kwh })) };
     }
     case "search_knowledge": {
       const q = String(args.query ?? "").slice(0, 300);
@@ -153,8 +156,9 @@ function providers(): Provider[] {
   if (gk) out.push({ name: "gemini", url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", key: gk, model: Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite", extra: {} });
   return out;
 }
-async function complete(p: Provider, messages: unknown[]) {
-  const body = (extra: Record<string, unknown>) => JSON.stringify({ model: p.model, messages, tools: TOOLS, tool_choice: "auto", temperature: 0.3, max_tokens: 1200, ...extra });
+// first = true forces at least one tool call, so every first answer is grounded in the user's data or the knowledge base.
+async function complete(p: Provider, messages: unknown[], first = false) {
+  const body = (extra: Record<string, unknown>) => JSON.stringify({ model: p.model, messages, tools: TOOLS, tool_choice: first ? "required" : "auto", temperature: 0.3, max_tokens: 1200, ...extra });
   const go = async (extra: Record<string, unknown>) => {
     const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 25_000);
     try { return await fetch(p.url, { method: "POST", signal: ctl.signal, headers: { "content-type": "application/json", authorization: `Bearer ${p.key}` }, body: body(extra) }); }
@@ -203,7 +207,7 @@ Deno.serve(async (req) => {
   let pi = 0, answer = "";
   for (let round = 0; round < 6; round++) {
     let res: any;
-    try { res = await complete(ps[pi], messages); }
+    try { res = await complete(ps[pi], messages, round === 0); }
     catch (e) {
       console.error(String(e));
       if (pi + 1 < ps.length) { pi++; round--; continue; }

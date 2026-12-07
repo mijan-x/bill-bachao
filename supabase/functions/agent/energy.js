@@ -218,14 +218,14 @@
     return tips.slice(0, 2);
   }
 
-  // Actions that move or cut use in the 6 to 10 PM peak, from the user's own appliances.
+  // Actions that move or cut use in the 7 to 11 PM evening peak (IEEFA), from the user's own appliances.
   // tmaxC: the day's high; below 28°C the AC action becomes "keep it off".
   function challengeActions(list, feelsLikeC, tmaxC) {
     const out = [], safe = feelsLikeC == null || feelsLikeC < HEAT_DANGER_C, cool = tmaxC != null && tmaxC < 28;
     list.forEach((a, i) => {
       if (isAC(a) && safe && cool) out.push({ id: `acoff:${i}`, label: `Keep the ${a.name} off tonight (fans are enough)`, kwh: r2(kwhIn(a, 4)) });
-      else if (isAC(a) && safe) out.push({ id: `ac:${i}`, label: `Set the ${a.name} 2°C warmer (26°C) from 6 to 10 PM`, kwh: r2(kwhIn(a, 4) * 0.08) });
-      else if (isShiftable(a)) out.push({ id: `shift:${i}`, label: `Run the ${a.name.toLowerCase()} after 10 PM`, kwh: r2(dailyKwh(a)) });
+      else if (isAC(a) && safe) out.push({ id: `ac:${i}`, label: `Set the ${a.name} 2°C warmer (26°C) from 7 to 11 PM`, kwh: r2(kwhIn(a, 4) * 0.08) });
+      else if (isShiftable(a)) out.push({ id: `shift:${i}`, label: `Run the ${a.name.toLowerCase()} after 11 PM`, kwh: r2(dailyKwh(a)) });
       else if (isLight(a)) out.push({ id: `light:${i}`, label: "Switch off lights in empty rooms", kwh: r2(kwhIn(a, 4) * 0.25) });
       else if (isTV(a)) out.push({ id: `tv:${i}`, label: "One hour less TV tonight", kwh: r2((a.watts * (a.qty || 1)) / 1000) });
     });
