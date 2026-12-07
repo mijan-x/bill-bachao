@@ -7,11 +7,12 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<main class="screen">
+
+<!-- ============ Signed out: sign up / log in ============ -->
+<main class="screen" id="auth" hidden>
   <div class="glow a"></div><div class="glow g"></div>
   <div class="brand"><span class="mark"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B1220" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></svg></span>Bill Bachao</div>
 
-  <!-- 1. Create account -->
   <section id="v-signup" hidden>
     <div style="display:flex;flex-direction:column;gap:18px">
       <span class="tag">Energy Brain for Bangladesh</span>
@@ -31,11 +32,10 @@
         <div class="err" id="s-err" role="alert"></div>
         <button class="btn" id="s-btn" type="submit">Create account →</button>
       </form>
-      <button class="link" id="go-recover" type="button">I already have an account: log in</button>
+      <button class="link" id="go-login" type="button">I already have an account: log in</button>
     </div>
   </section>
 
-  <!-- 2. Log in on any device -->
   <section id="v-login" hidden>
     <form id="f-login" class="card" novalidate>
       <h2>Welcome back</h2>
@@ -47,25 +47,100 @@
     </form>
     <button class="link" id="go-signup" type="button">Create a new account instead</button>
   </section>
+</main>
 
-  <!-- 3. Signed in (placeholder until the Home dashboard is built) -->
-  <section id="v-home" hidden>
-    <div class="card">
-      <div class="row"><h2>Hello, <span id="h-name"></span></h2><span class="muted" id="h-user"></span></div>
-      <p class="lead" style="font-size:14px">You're signed in. <span id="h-place"></span></p>
-      <details id="h-pwbox"><summary class="link" style="display:inline">Change password</summary>
+<!-- ============ Signed in: app shell ============ -->
+<div class="shell" id="app" hidden>
+  <aside class="side">
+    <div class="brand"><span class="mark"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B1220" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></svg></span>Bill Bachao</div>
+    <nav class="sidenav">
+      <button data-go="dash" class="nav-i">🏠 <span>Dashboard</span></button>
+      <button data-go="meter-new" class="nav-i">⚙️ <span>Add a meter</span></button>
+      <button data-go="account" class="nav-i">👤 <span>Account</span></button>
+    </nav>
+    <div style="flex:1"></div>
+    <div class="privacy"><b>🔒 Private by design</b><span>No meter number, phone or email. Photos are never stored.</span></div>
+    <div class="me"><span class="avatar" id="me-initial"></span><div><b id="me-user"></b><span id="me-place"></span></div></div>
+  </aside>
+
+  <main class="content">
+    <!-- Dashboard -->
+    <section id="v-dash" hidden>
+      <div class="topline">
+        <div><h1 class="h-page">Good <span id="d-daypart">day</span>, <span id="d-name"></span></h1><p class="sub" id="d-sub"></p></div>
+      </div>
+      <div id="d-meters" class="dash-grid"></div>
+      <button class="btn ghost add-meter" data-go="meter-new" type="button">+ Add another meter</button>
+    </section>
+
+    <!-- Meter setup / edit -->
+    <section id="v-meter" hidden>
+      <div class="topline"><div><h1 class="h-page" id="m-title">Set up your meter</h1><p class="sub">We estimate your use from your appliances. Meter photos make it exact later.</p></div></div>
+      <form id="f-meter" class="meter-grid" novalidate>
+        <div class="col">
+          <div class="card">
+            <label>Meter name<input id="m-label" maxlength="40" required placeholder="Home meter"></label>
+            <div class="seg" role="radiogroup" aria-label="Billing">
+              <button type="button" data-billing="prepaid">Prepaid</button>
+              <button type="button" data-billing="postpaid">Postpaid</button>
+            </div>
+            <div class="lbl">Category</div>
+            <div class="cats">
+              <button type="button" data-cat="home">🏠 Home</button>
+              <button type="button" data-cat="business">🏪 Business</button>
+              <button type="button" data-cat="industry">🏭 Industry</button>
+              <button type="button" data-cat="agriculture">🌾 Agriculture</button>
+            </div>
+            <div class="two">
+              <label>Sanctioned load (kW)<input id="m-kw" type="number" inputmode="decimal" min="0" step="0.5" placeholder="0"></label>
+              <label id="m-bal-wrap">Current balance (Tk)<input id="m-balance" type="number" inputmode="decimal" min="0" step="1" placeholder="1120"></label>
+            </div>
+            <div class="hint" style="margin-top:-4px">Sanctioned load is printed on your bill. Leave it empty if you don't know.</div>
+          </div>
+          <div class="card est" id="m-est"></div>
+        </div>
+        <div class="col">
+          <div class="card">
+            <div class="row"><h2>Appliances</h2><span class="muted" id="m-count"></span></div>
+            <div class="addrow">
+              <select id="m-add"><option value="">+ Add an appliance</option></select>
+            </div>
+            <div id="m-list" class="alist"></div>
+          </div>
+          <div class="err" id="m-err" role="alert"></div>
+          <div class="actions">
+            <button class="btn" id="m-save" type="submit">Save meter →</button>
+            <button class="link" id="m-cancel" type="button">Cancel</button>
+            <button class="link danger" id="m-delete" type="button" hidden>Delete this meter</button>
+          </div>
+        </div>
+      </form>
+    </section>
+
+    <!-- Account -->
+    <section id="v-account" hidden>
+      <div class="topline"><div><h1 class="h-page">Account</h1><p class="sub" id="a-sub"></p></div></div>
+      <div class="card narrow">
         <form id="f-pw" class="stack" novalidate>
+          <h2>Change password</h2>
           <label>New password<span class="pw"><input id="p-new" type="password" autocomplete="new-password" minlength="8" maxlength="72" required><button type="button" class="eye" data-for="p-new">Show</button></span></label>
           <div class="err" id="p-err" role="alert"></div><div class="ok" id="p-ok"></div>
           <button class="btn ghost" id="p-btn" type="submit">Save new password</button>
         </form>
-      </details>
-      <button class="link" id="h-out" type="button">Log out of this device</button>
-    </div>
-  </section>
+        <button class="link" id="h-out" type="button">Log out of this device</button>
+      </div>
+    </section>
+    <p class="muted center" id="status"></p>
+  </main>
 
-  <p class="muted" id="status" style="text-align:center"></p>
-</main>
+  <nav class="tabbar">
+    <button data-go="dash">🏠<span>Home</span></button>
+    <button data-go="meter-new">⚙️<span>Meters</span></button>
+    <button data-go="account">👤<span>Account</span></button>
+  </nav>
+</div>
+
+<script src="energy.js"></script>
 <script type="module" src="app.js"></script>
 </body>
 </html>

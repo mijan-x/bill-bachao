@@ -97,3 +97,9 @@ test("tariffsFromRows: DB rows rebuild the same home bill, latest row wins", () 
   for (const u of [40, 238, 750]) assert.equal(E.bill("home", u, {}, t).total, E.bill("home", u).total);
   assert.equal(t.business.rate, 10.5);
 });
+test("web/app/energy.js is an exact copy of shared/energy.js (Vercel serves only web/app)", () => {
+  const fs = require("node:fs");
+  const a = fs.readFileSync(path.join(__dirname, "..", "shared", "energy.js"), "utf8");
+  const b = fs.readFileSync(path.join(__dirname, "..", "web", "app", "energy.js"), "utf8");
+  assert.equal(b, a, "run: cp shared/energy.js web/app/energy.js");
+});
