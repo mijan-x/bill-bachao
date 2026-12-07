@@ -264,7 +264,8 @@ function renderDash() {
   const p = S.profile, h = new Date().getHours();
   $("d-daypart").textContent = h >= 5 && h < 12 ? "morning" : h >= 12 && h < 17 ? "afternoon" : "evening";
   $("d-name").textContent = p.display_name.split(" ")[0];
-  $("d-sub").textContent = `${p.upazila}, ${p.district} · ${S.meters.length} meter${S.meters.length === 1 ? "" : "s"} · estimates from your appliances`;
+  const fromReadings = S.meters.some((m) => meterMath(m).actual);
+  $("d-sub").textContent = `${p.upazila}, ${p.district} · ${S.meters.length} meter${S.meters.length === 1 ? "" : "s"} · ${fromReadings ? "from your meter readings and appliances" : "estimates from your appliances"}`;
   $("d-meters").innerHTML = S.meters.map(meterCard).join("");
   $("me-initial").textContent = p.display_name[0]?.toUpperCase() ?? "?";
   $("me-user").textContent = p.username; $("me-place").textContent = `${p.upazila}, ${p.district}`;
