@@ -151,7 +151,7 @@
       const atStart = before.kwh + (after.kwh - before.kwh) * ((start - before.at) / (after.at - before.at));
       soFar = u.last.kwh - atStart; method = "readings";
     } else soFar = u.perDay * day;
-    return { perDay: u.perDay, unitsSoFar: r2(Math.max(0, soFar)), day: Math.max(1, Math.ceil(day)), daysInMonth,
+    return { perDay: u.perDay, unitsSoFar: r2(Math.max(0, soFar)), day: Math.max(1, Math.ceil(day)), elapsed: Math.round(day * 100) / 100, daysInMonth,
       projected: r2(Math.max(0, soFar) + u.perDay * (daysInMonth - day)), method };
   }
   // Prepaid balance from recharges ({ at, balanceAfter }) and balance readings ({ at, balance }).

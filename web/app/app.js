@@ -168,10 +168,6 @@ function meterMath(m) {
   let idea = null;
   const order = list.map((a, i) => ({ i, k: E.dailyKwh(a) })).sort((a, b) => b.k - a.k);
   const top = order.find((o) => list[o.i].hours >= 1 && list[o.i].period !== "always");
-  if (top) {
-    const w = E.whatIf(list, { index: top.i, hours: list[top.i].hours - 1 }, m.category, month, S.tariffs);
-    if (w.monthlyTkSaved > 0) idea = { name: list[top.i].name, ...w };
-  }
   const out = { list, day, month, bill, t, evening: day ? Math.round((evening / day) * 100) : 0, shares, idea };
   const readings = [...(m.readings ?? [])].map((r) => ({ id: r.id, kwh: r.kwh == null ? null : +r.kwh, balance: r.balance_tk == null ? null : +r.balance_tk, at: new Date(r.read_at).getTime(), source: r.source }));
   out.readings = readings.sort((a, b) => b.at - a.at);
@@ -181,7 +177,13 @@ function meterMath(m) {
   out.usage = E.usageFromReadings(readings.filter((r) => r.kwh != null));
   if (out.actual) {
     out.actualBill = E.bill(m.category, out.actual.projected, { kw: +m.sanctioned_kw || 0 }, S.tariffs);
-    out.guard = E.slabGuard(m.category, out.actual.unitsSoFar, out.actual.day, out.actual.daysInMonth, S.tariffs);
+    // pace = units so far / days elapsed, so the warning matches the daily use shown on the card
+    out.guard = E.slabGuard(m.category, out.actual.unitsSoFar, Math.max(0.5, out.actual.elapsed), out.actual.daysInMonth, S.tariffs);
+  }
+  // Saving idea priced at the month's real units when readings exist (slab rates depend on the total).
+  if (top) {
+    const w = E.whatIf(list, { index: top.i, hours: list[top.i].hours - 1 }, m.category, out.actual ? out.actual.projected : month, S.tariffs);
+    if (w.monthlyTkSaved > 0) out.idea = { name: list[top.i].name, ...w };
   }
   if (m.billing === "prepaid") {
     const rs = [...(m.recharges ?? [])].sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
@@ -250,7 +252,9 @@ function meterCard(m) {
     main += `<form class="inline recharge" data-meter="${m.id}" novalidate><input type="number" inputmode="decimal" min="1" max="100000" step="1" placeholder="Recharge amount, Tk" aria-label="Recharge amount in taka"><button class="btn" type="submit">+ Recharge</button></form>
       ${x.recent?.length ? `<div class="mini">${x.recent.map((r) => `<div><span>Recharged ${esc(fmtDate(r.recharged_on))}</span><b>Tk ${n0(r.amount_tk)}</b></div>`).join("")}</div>` : ""}`;
   }
-  const stats = x.list.length ? `<div class="stats"><div class="stat"><b>${n1(x.day)}</b><span>kWh a day</span></div><div class="stat"><b>${n0(x.month)}</b><span>kWh a month</span></div><div class="stat"><b>${x.evening}%</b><span>evening use</span></div></div>` : "";
+  const stats = !x.list.length ? "" : x.actual
+    ? `<div class="stats"><div class="stat"><b>${n1(x.actual.perDay)}</b><span>kWh a day (meter)</span></div><div class="stat"><b>${n0(x.actual.projected)}</b><span>kWh this month (projected)</span></div><div class="stat"><b>${x.evening}%</b><span>evening use (appliances)</span></div></div>`
+    : `<div class="stats"><div class="stat"><b>${n1(x.day)}</b><span>kWh a day (estimate)</span></div><div class="stat"><b>${n0(x.month)}</b><span>kWh a month</span></div><div class="stat"><b>${x.evening}%</b><span>evening use</span></div></div>`;
   const idea = x.idea ? `<div class="note blue">💡 <span><b>Easiest saving:</b> run your ${esc(x.idea.name)} one hour less a day. That saves about ${x.idea.dailyKwhSaved < 1 ? x.idea.dailyKwhSaved.toFixed(2) : n1(x.idea.dailyKwhSaved)} kWh a day, or Tk ${n0(x.idea.monthlyTkSaved)} a month.</span></div>` : "";
   const where = x.list.length ? `<div class="card"><h2>Where ${esc(m.label)}'s electricity goes</h2>${donut(x.shares, x.month)}</div>` : "";
   return `<div class="card meter-card">${head}${main}${stats}${idea}<div class="cardrow"><button class="btn" type="button" data-read="${m.id}">📷 Read meter</button><button class="btn ghost" type="button" data-edit="${m.id}">Edit meter</button></div></div>${where}`;

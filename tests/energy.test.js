@@ -119,6 +119,7 @@ test("monthFromReadings: interpolates the month start when a reading exists befo
   // 10 kWh/day; Nov 28 noon = 900, Dec 3 noon = 950 -> Dec 1 00:00 = 925; Dec 11 noon = 1030 -> so far 105
   const m = E.monthFromReadings([{ kwh: 900, at: at(2026, 11, 28) }, { kwh: 950, at: at(2026, 12, 3) }, { kwh: 1030, at: at(2026, 12, 11) }], at(2026, 12, 11));
   assert.equal(m.method, "readings"); assert.equal(m.perDay, 10); assert.equal(m.unitsSoFar, 105); assert.equal(m.daysInMonth, 31);
+  assert.equal(m.elapsed, 10.5); assert.equal(m.day, 11);
   assert.equal(m.projected, 105 + 10 * 20.5);
 });
 test("monthFromReadings: without a reading before the 1st it uses the pace", () => {
