@@ -23,6 +23,17 @@ ClimateSphere AI → Energy Brain · International AI Builders Congress 2026 · 
 
 The layout works on phones (bottom tab bar, camera button) and desktops (sidebar).
 
+## Screenshots
+| Dashboard | Go solar | Energy agent (Bangla) |
+|---|---|---|
+| ![Dashboard](docs/screenshots/desktop-dashboard.jpg) | ![Go solar](docs/screenshots/desktop-solar.jpg) | ![Energy agent](docs/screenshots/desktop-agent-bangla.jpg) |
+
+| Phone: dashboard | Phone: prepaid meter | Phone: agent |
+|---|---|---|
+| ![Phone dashboard](docs/screenshots/phone-dashboard.jpg) | ![Phone prepaid](docs/screenshots/phone-prepaid.jpg) | ![Phone agent](docs/screenshots/phone-agent.jpg) |
+
+More in `docs/screenshots/`. Demo walkthrough: `docs/demo-script.md`. The screenshots use a test account with typed-in readings.
+
 ## How it is built
 | Part | Where | Notes |
 |---|---|---|
@@ -52,7 +63,7 @@ Keys: the browser only has the Supabase publishable key (`web/app/config.js`), w
 
 ## Run it
 ```bash
-node --test tests/logic.test.js tests/energy.test.js     # 44 JavaScript tests (engine, tariff, safety rules, copies equal)
+node --test tests/logic.test.js tests/energy.test.js     # 45 JavaScript tests (engine, tariff, safety rules, copies equal)
 python -m venv .venv && source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r api/requirements.txt -r mcp/requirements.txt pytest
 pytest -q                                                # 18 Python tests (first prototype's API and MCP server)

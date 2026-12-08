@@ -257,7 +257,7 @@ function meterCard(m) {
         <div class="row"><span class="pill ${low ? "red" : "green"}">${x.daysLeft == null ? "—" : `About ${x.daysLeft} day${x.daysLeft === 1 ? "" : "s"} left`}</span><span class="muted">Tk ${n0(x.perDayTk)} a day${x.balSource === "readings" ? " (from readings)" : ""}</span></div>
         ${low ? `<div class="note red">🔔 <span><b>Recharge soon.</b> Your balance may run out in under 5 days.</span></div>` : ""}`;
     }
-    main += `<form class="inline recharge" data-meter="${m.id}" novalidate><input type="number" inputmode="decimal" min="1" max="100000" step="1" placeholder="Recharge amount, Tk" aria-label="Recharge amount in taka"><button class="btn" type="submit">+ Recharge</button></form>
+    main += `<form class="inline recharge" data-meter="${m.id}" novalidate><input type="number" inputmode="decimal" min="1" max="100000" step="1" placeholder="Amount, Tk" aria-label="Recharge amount in taka"><button class="btn" type="submit">+ Recharge</button></form>
       ${x.recent?.length ? `<div class="mini">${x.recent.map((r) => `<div><span>Recharged ${esc(fmtDate(r.recharged_on))}</span><b>Tk ${n0(r.amount_tk)}</b></div>`).join("")}</div>` : ""}`;
   }
   const stats = !x.list.length ? "" : x.actual

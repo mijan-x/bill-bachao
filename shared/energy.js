@@ -230,7 +230,13 @@
       else if (isTV(a)) out.push({ id: `tv:${i}`, label: "One hour less TV tonight", kwh: r2((a.watts * (a.qty || 1)) / 1000) });
     });
     out.push({ id: "standby", label: "Unplug chargers and standby devices", kwh: 0.05 });
-    return { safe, actions: out.filter(a => a.kwh > 0) };
+    // Several meters can give the same action (lights at home and in the shop): show it once with the kWh added up.
+    const merged = [];
+    for (const a of out) {
+      const same = merged.find(m => m.label === a.label);
+      if (same) same.kwh = r2(same.kwh + a.kwh); else merged.push(Object.assign({}, a));
+    }
+    return { safe, actions: merged.filter(a => a.kwh > 0) };
   }
   // A reachable target: the day's target, or 60% of what this home can move if that is less.
   const challengeTarget = (actions, base = 1.2) => Math.max(0.2, Math.min(base, Math.round(sum(actions, a => a.kwh) * 0.6 * 10) / 10));

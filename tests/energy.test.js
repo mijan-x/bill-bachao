@@ -200,3 +200,11 @@ test("supabase/functions/agent/energy.js is an exact copy of shared/energy.js", 
   const b = fs.readFileSync(path.join(__dirname, "..", "supabase", "functions", "agent", "energy.js"), "utf8");
   assert.equal(b, a, "run: cp shared/energy.js supabase/functions/agent/energy.js");
 });
+
+test("challenge: the same action from two meters shows once, kWh added", () => {
+  const list = [{ name: "LED light", watts: 12, qty: 6, hours: 6, period: "evening" }, { name: "Tube light", watts: 36, qty: 4, hours: 10, period: "evening" }];
+  const { actions } = E.challengeActions(list, 30, 30);
+  const lights = actions.filter(a => a.label === "Switch off lights in empty rooms");
+  assert.equal(lights.length, 1);
+  assert.equal(lights[0].kwh, 0.21); // 0.07 (6 LEDs, 4 peak hours, a quarter) + 0.14 (4 tubes)
+});
