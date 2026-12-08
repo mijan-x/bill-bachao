@@ -613,71 +613,207 @@ $("f-reading").addEventListener("submit", async (e) => {
 });
 
 // ---------------------------------------------------------------- go solar
+// The controls are drawn once per meter; only #sol-out is redrawn while a slider moves, so a slider never loses focus.
+const SOL = { meterId: null, kw: 3, pct: 60, battery: 0, derate: 1, roofM2: "", nem: true, eligible: true, growth: 0 };
+const solarAssumptions = () => {
+  const A = S.solar, until = new Date(A.incentive_until), now = new Date();
+  const yrs = Math.max(0, Math.min(3, (until - now) / (365.25 * 864e5)));
+  return {
+    sunHours: +A.sun_hours, performanceRatio: +A.performance_ratio, fixedCost: +A.fixed_cost, costPerKw: +A.cost_per_kw,
+    batteryCostPerKwh: +A.battery_cost_per_kwh, batteryLifeYears: +A.battery_life_years, batteryRoundtrip: +A.battery_roundtrip, batteryUsable: +A.battery_usable,
+    inverterCostPerKw: +A.inverter_cost_per_kw, inverterLifeYears: +A.inverter_life_years, degradationFirst: +A.degradation_first, degradationPerYear: +A.degradation_per_year,
+    omPct: +A.om_pct, exportIncentive: +A.export_incentive, exportAfter: +A.export_after, incentiveYears: yrs, panelWatts: +A.panel_watts, panelAreaM2: +A.panel_area_m2,
+    roofM2PerKw: +A.roof_m2_per_kw, gridCo2Kg: +A.grid_co2_kg, analysisYears: +A.analysis_years, seasonKwhPerKwDay: A.season_kwh_per_kw_day,
+  };
+};
+const solarBase = (m, x) => ({
+  monthKwh: x.actual ? x.actual.projected : x.month, category: m.category, daytimeShare: E.daytimeShare(x.list) ?? +S.solar.daytime_share,
+  derate: SOL.derate, netMetering: SOL.nem, exportEligible: SOL.eligible && new Date() <= new Date(S.solar.install_deadline), batteryKwh: SOL.battery, tariffGrowth: SOL.growth,
+});
+const solarMax = (m) => E.solarLimits(solarAssumptions(), { roofM2: +SOL.roofM2 || 0, sanctionedKw: +m.sanctioned_kw || 0 });
+
 function openSolar() {
   if (!S.meters.length) return openEditor(null);
   const sel = $("sol-meter"), prev = sel.value;
   sel.innerHTML = S.meters.map((m) => `<option value="${m.id}">${esc(ml(m.label))}</option>`).join("");
   if (prev && S.meters.some((m) => m.id === prev)) sel.value = prev;
-  renderSolar(); if ($("v-solar").hidden) showApp("v-solar");
+  renderSolar(true); if ($("v-solar").hidden) showApp("v-solar");
 }
-$("sol-meter").addEventListener("change", () => renderSolar());
+$("sol-meter").addEventListener("change", () => renderSolar(true));
 
-function renderSolar() {
+function renderSolar(fresh) {
   const m = S.meters.find((x) => x.id === $("sol-meter").value), x = meterMath(m), A = S.solar;
-  if (!A || !x.list.length) { $("sol-body").innerHTML = `<div class="card"><p class="hint">${T(A ? "Add appliances to this meter first." : "Solar assumptions are not loaded.")}</p></div>`; return; }
-  const monthKwh = x.actual ? x.actual.projected : x.month, basis = T(x.actual ? "your meter readings" : "your appliance list");
-  const share = E.daytimeShare(x.list) ?? +A.daytime_share;
-  const p = E.solarPlan(monthKwh, m.category, { sunHours: +A.sun_hours, performanceRatio: +A.performance_ratio, costPerKw: +A.cost_per_kw, daytimeShare: share, exportCredit: +A.export_credit }, S.tariffs);
-  const today = S.weather?.days?.[0];
-  const sunToday = today?.radiation_mj != null ? today.radiation_mj / 3.6 : null;
-  const years = [...Array(10)].map((_, i) => p.monthlyTkSaved * 12 * (i + 1));
-  const maxY = Math.max(...years, p.installCost) || 1;
-  const fits = x.list.map((a) => ({ name: a.name, day: a.period === "day" || a.period === "any" || a.period === "always" }));
-  const pill = (f) => `<span class="pill ${f.day ? "green" : "amber"}">${f.day ? "☀️" : "🔋"} ${f.day ? esc(appl(f.name)) : esc(T("{x} (needs a battery)", { x: appl(f.name) }))}</span>`;
+  if (!A || !x.list.length) { $("sol-body").innerHTML = `<div class="card"><p class="hint">${T(A ? "Add appliances to this meter first." : "Solar assumptions are not loaded.")}</p></div>`; SOL.meterId = null; return; }
+  if (fresh || SOL.meterId !== m.id || !$("sol-ctl")) {
+    SOL.meterId = m.id; SOL.battery = 0; SOL.derate = 1; SOL.roofM2 = ""; SOL.nem = true; SOL.eligible = true; SOL.growth = 0;
+    const r = E.kwForShare(100, solarBase(m, x), solarAssumptions()); SOL.kw = Math.max(0.5, Math.min(r.kw, solarMax(m).maxKw));
+    drawSolarControls(m, x);
+  }
+  drawSolarOut(m, x);
+}
+
+function drawSolarControls(m, x) {
+  const A = S.solar, lim = solarMax(m), deadline = new Date(A.install_deadline), before = new Date() <= deadline;
+  const opt = (v, t, cur) => `<option value="${v}"${String(cur) === String(v) ? " selected" : ""}>${t}</option>`;
   $("sol-body").innerHTML = `
-    <div class="col">
-      <div class="card sol-hero">
-        <span class="eyebrow" style="text-transform:none;letter-spacing:.02em">${T("A {k} kW rooftop system could cover", { k: n1(p.kw) })}</span>
-        <div class="big"><b>${digits(p.coverage)}%</b><span class="unit">${T("of {m}'s electricity use", { m: esc(ml(m.label)) })}<br>${T("({a} of {b} kWh a month)", { a: n0(p.usedMonthKwh), b: n0(monthKwh) })}</span></div>
-        <div class="metrics">
-          <div class="stat"><b>${T("{k} kW", { k: n1(p.kw) })}</b><span>${T("system size")}</span></div>
-          <div class="stat"><b>${T("Tk {n}", { n: n0(p.monthlyTkSaved) })}</b><span>${T("saved a month")}</span></div>
-          <div class="stat"><b>${p.paybackYears == null ? "—" : T("{y} yrs", { y: n1(p.paybackYears) })}</b><span>${T("payback")}</span></div>
-          <div class="stat"><b>${T("Tk {n}", { n: n0(p.installCost) })}</b><span>${T("installation (est.)")}</span></div>
+    <div class="col" id="sol-ctl">
+      <div class="card">
+        <h2>${T("Design your system")}</h2>
+        <div class="presets">
+          <button class="chip" type="button" data-pre="cover">${T("Cover all my units")}</button>
+          <button class="chip" type="button" data-pre="day">${T("Cover my daytime use")}</button>
+          <button class="chip" type="button" data-pre="small">${T("Start small (1 kW)")}</button>
+          <button class="chip" type="button" data-pre="backup">${T("With a battery")}</button>
         </div>
-        <div class="cmp">
-          <div><b>${T("Grid only")}</b><span>${T("Monthly bill")}</span><b>${T("Tk {n}", { n: n0(p.billBefore) })}</b></div>
-          <div class="on"><b style="color:var(--green)">${T("☀️ Grid + solar")}</b><span>${T("Monthly bill")}</span><b>${T("Tk {n}", { n: n0(p.billAfter) })}</b></div>
-        </div>
-        <p class="hint">${T("Sized to your daytime use ({s}% of your kWh, from when your appliances run). Based on {b}.", { s: digits(Math.round(share * 100)), b: basis })}</p>
+        <label class="sl">${T("System size")} <b id="sl-kw-v"></b>
+          <input type="range" id="sl-kw" min="0.5" max="${lim.maxKw}" step="0.5" value="${Math.min(SOL.kw, lim.maxKw)}"></label>
+        <label class="sl">${T("Share of my units covered")} <b id="sl-pct-v"></b>
+          <input type="range" id="sl-pct" min="10" max="100" step="5" value="${SOL.pct}"></label>
+        <label class="sl">${T("Battery")} <b id="sl-bat-v"></b>
+          <input type="range" id="sl-bat" min="0" max="20" step="1" value="${SOL.battery}"></label>
+        <p class="hint" id="sl-note"></p>
       </div>
       <div class="card">
-        <div class="row"><h2>${T("Savings over 10 years")}</h2><span class="pill green">${T("Paid back from year {y}", { y: p.paybackYears == null ? "—" : digits(Math.ceil(p.paybackYears)) })}</span></div>
-        <div class="years">${years.map((v) => `<div class="${v >= p.installCost ? "paid" : ""}" style="height:${(v / maxY) * 100}%" title="${esc(T("Tk {n}", { n: n0(v) }))}"></div>`).join("")}</div>
-        <div class="yl">${years.map((_, i) => `<span>${T("Y{n}", { n: digits(i + 1) })}</span>`).join("")}</div>
-        <p class="hint">${T("Total saved after 10 years: Tk {a}, against about Tk {b} to install. At today's tariff; panel wear and price changes are not included.", { a: n0(years[9]), b: n0(p.installCost) })}</p>
+        <h2>${T("Your setup")}</h2>
+        <label>${T("How you use the panels")}
+          <select id="so-nem">${opt("1", T("Net metering (sell extra units)"), SOL.nem ? 1 : 0)}${opt("0", T("Self-use only (no export)"), SOL.nem ? 1 : 0)}</select></label>
+        <label>${T("Roof")}
+          <select id="so-derate">${opt(1, T("Clear sun all day"), SOL.derate)}${opt(0.9, T("Some shade (-10%)"), SOL.derate)}${opt(0.8, T("Heavy shade or tilt (-20%)"), SOL.derate)}</select></label>
+        <label>${T("Free roof area (m², optional)")}
+          <input type="number" id="so-roof" min="0" step="1" inputmode="numeric" value="${esc(SOL.roofM2)}" placeholder="${T("e.g. 30")}"></label>
+        <label>${T("Electricity price rise a year")}
+          <select id="so-growth">${opt(0, T("None (today's tariff)"), SOL.growth)}${opt(0.03, "3%", SOL.growth)}${opt(0.05, "5%", SOL.growth)}</select></label>
+        <label class="chk"><input type="checkbox" id="so-elig"${SOL.eligible && before ? " checked" : ""}${before ? "" : " disabled"}>
+          <span>${before ? T("I can install before {d} (Tk 10.50 per exported unit for up to 3 years)", { d: fmtDate(A.install_deadline) }) : T("The Tk 10.50 scheme needed installation before {d}", { d: fmtDate(A.install_deadline) })}</span></label>
       </div>
     </div>
-    <div class="col">
+    <div class="col" id="sol-out"></div>`;
+  const kw = $("sl-kw"), pct = $("sl-pct"), bat = $("sl-bat");
+  const sync = (src) => {
+    const m2 = S.meters.find((q) => q.id === SOL.meterId), x2 = meterMath(m2), a = solarAssumptions(), base = solarBase(m2, x2), mx = solarMax(m2);
+    kw.max = mx.maxKw;
+    if (src === "pct") { const r = E.kwForShare(+pct.value, base, a); SOL.kw = Math.min(r.kw, mx.maxKw); kw.value = SOL.kw; SOL.reach = r; }
+    else { SOL.kw = Math.min(+kw.value, mx.maxKw); SOL.reach = null; }
+    SOL.battery = +bat.value;
+    const d = E.solarDesign({ ...solarBase(m2, x2), kw: SOL.kw }, a);
+    SOL.pct = Math.max(10, Math.min(100, Math.round(d.coveragePct / 5) * 5)); if (src !== "pct") pct.value = SOL.pct;
+    $("sl-kw-v").textContent = T("{k} kW", { k: n1(SOL.kw) });
+    $("sl-pct-v").textContent = `${digits(d.coveragePct)}%`;
+    $("sl-bat-v").textContent = SOL.battery ? T("{k} kWh", { k: n0(SOL.battery) }) : T("None");
+    const notes = [];
+    if (src === "pct" && SOL.reach && !SOL.reach.reachable) notes.push(T("Without a battery this setup tops out at about {p}% of your units; more panels only waste daytime power.", { p: digits(SOL.reach.maxShare) }));
+    if (mx.limitedBy === "roof") notes.push(T("Your roof area limits the size to {k} kW.", { k: n1(mx.maxKw) }));
+    if (mx.limitedBy === "sanctioned") notes.push(T("Net Metering Guideline 2025 allows up to your sanctioned load ({k} kW).", { k: n1(mx.maxKw) }));
+    $("sl-note").textContent = notes.join(" ");
+    drawSolarOut(m2, x2);
+  };
+  kw.addEventListener("input", () => sync("kw")); pct.addEventListener("input", () => sync("pct")); bat.addEventListener("input", () => sync("bat"));
+  $("so-nem").addEventListener("change", (e) => { SOL.nem = e.target.value === "1"; sync("kw"); });
+  $("so-derate").addEventListener("change", (e) => { SOL.derate = +e.target.value; sync("kw"); });
+  $("so-growth").addEventListener("change", (e) => { SOL.growth = +e.target.value; sync("kw"); });
+  $("so-roof").addEventListener("input", (e) => { SOL.roofM2 = e.target.value; sync("kw"); });
+  $("so-elig").addEventListener("change", (e) => { SOL.eligible = e.target.checked; sync("kw"); });
+  document.querySelectorAll("[data-pre]").forEach((b) => b.addEventListener("click", () => {
+    const m2 = S.meters.find((q) => q.id === SOL.meterId), x2 = meterMath(m2), a = solarAssumptions(), base = solarBase(m2, x2), mx = solarMax(m2).maxKw, p = b.dataset.pre;
+    if (p === "small") { kw.value = 1; bat.value = 0; }
+    else if (p === "day") { const r = E.kwForShare(Math.round(base.daytimeShare * 100), { ...base, netMetering: false, batteryKwh: 0 }, a); kw.value = Math.min(r.kw, mx); bat.value = 0; $("so-nem").value = "0"; SOL.nem = false; }
+    else if (p === "cover") { const r = E.kwForShare(100, { ...base, batteryKwh: 0, netMetering: true }, a); kw.value = Math.min(r.kw, mx); bat.value = 0; $("so-nem").value = "1"; SOL.nem = true; }
+    else { const k = Math.min(Math.max(2, Math.ceil(base.monthKwh / 100)), mx), ev = base.monthKwh * (1 - base.daytimeShare) / 30; kw.value = k; bat.value = Math.min(20, Math.max(2, Math.round(ev))); $("so-nem").value = "0"; SOL.nem = false; }
+    sync("kw");
+  }));
+  $("so-nem").value = SOL.nem ? "1" : "0";
+  sync("kw");
+}
+
+const svgCash = (cf, capex) => {
+  const W = 320, H = 130, P = 6, mn = Math.min(-capex, ...cf.map((c) => c.cum)), mx = Math.max(0, ...cf.map((c) => c.cum)), span = mx - mn || 1;
+  const X = (i) => P + (i / (cf.length)) * (W - 2 * P), Y = (v) => H - P - ((v - mn) / span) * (H - 2 * P);
+  const pts = [[0, -capex], ...cf.map((c) => [c.y, c.cum])].map(([i, v]) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(" ");
+  const marks = cf.filter((c) => c.repl > 0).map((c) => `<circle cx="${X(c.y).toFixed(1)}" cy="${Y(c.cum).toFixed(1)}" r="3.5" fill="var(--amber)"/>`).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" class="cash" role="img" aria-label="${esc(T("Cumulative cash flow over 25 years"))}"><line x1="${P}" x2="${W - P}" y1="${Y(0).toFixed(1)}" y2="${Y(0).toFixed(1)}" stroke="var(--border)" stroke-dasharray="3 3"/><polyline points="${pts}" fill="none" stroke="var(--green)" stroke-width="2.5" stroke-linejoin="round"/>${marks}</svg>`;
+};
+
+function drawSolarOut(m, x) {
+  const out = $("sol-out"); if (!out) return;
+  const A = S.solar, a = solarAssumptions(), base = solarBase(m, x), d = E.solarDesign({ ...base, kw: SOL.kw }, a), y1 = d.year1, mo = d.monthly;
+  const basis = T(x.actual ? "your meter readings" : "your appliance list"), tk = (v) => T("Tk {n}", { n: n0(v) });
+  const repl = d.cashflow.reduce((s, c) => s + c.repl, 0), omTotal = Math.round(y1.omTk * d.years);
+  const mNames = [...Array(12)].map((_, i) => new Date(2026, i, 1).toLocaleString(isBn() ? "bn-BD" : "en-US", { month: "short" }));
+  const maxG = Math.max(...mo.genKwh, base.monthKwh) || 1, useLine = (base.monthKwh / maxG) * 100;
+  const roofOk = !(+SOL.roofM2 > 0) || d.roofM2 <= +SOL.roofM2;
+  const warn = [];
+  if (!SOL.nem && SOL.battery === 0 && y1.wastedKwh > y1.usedKwh * 0.25) warn.push(T("About {p}% of what these panels make is lost because you are not home to use it. A smaller system or a battery pays back sooner.", { p: digits(Math.round((y1.wastedKwh / y1.genKwh) * 100)) }));
+  if (SOL.nem && SOL.battery > 0) warn.push(T("With net metering the grid stores your extra units for free, so a battery here is only backup during outages. It lengthens the payback."));
+  if (d.paybackYears == null) warn.push(T("This setup does not pay back within {y} years.", { y: digits(d.years) }));
+  if (d.genVsUsePct > 150 && SOL.nem) warn.push(T("These panels make {p}% of what you use. Leftover credit is paid at a low rate, so the extra size mainly depends on the export price staying high.", { p: digits(d.genVsUsePct) }));
+  if (!roofOk) warn.push(T("This size needs about {a} m² of roof, more than the {b} m² you entered.", { a: n0(d.roofM2), b: n0(+SOL.roofM2) }));
+  const incOn = SOL.nem && base.exportEligible;
+  out.innerHTML = `
+      <div class="card sol-hero">
+        <span class="eyebrow" style="text-transform:none;letter-spacing:.02em">${T("A {k} kW system{b} could cover", { k: n1(d.kw), b: d.batteryKwh ? T(" with a {k} kWh battery", { k: n0(d.batteryKwh) }) : "" })}</span>
+        <div class="big"><b>${digits(d.coveragePct)}%</b><span class="unit">${T("of {m}'s electricity use", { m: esc(ml(m.label)) })}<br>${T("({a} of {b} kWh a month)", { a: n0((base.monthKwh * 12 - y1.importKwh) / 12), b: n0(base.monthKwh) })}</span></div>
+        <div class="metrics">
+          <div class="stat"><b>${tk(d.capex.total)}</b><span>${T("total cost (est.)")}</span></div>
+          <div class="stat"><b>${tk(mo.netTk)}</b><span>${T("benefit a month")}</span></div>
+          <div class="stat"><b>${d.paybackYears == null ? "—" : T("{y} yrs", { y: n1(d.paybackYears) })}</b><span>${T("payback")}</span></div>
+          <div class="stat"><b>${tk(d.netGain)}</b><span>${T("net gain in {y} years", { y: digits(d.years) })}</span></div>
+          <div class="stat"><b>${d.irr == null ? "—" : `${digits(n1(d.irr * 100))}%`}</b><span>${T("yearly return (IRR)")}</span></div>
+          <div class="stat"><b>${d.lcoe == null ? "—" : T("Tk {n}/unit", { n: nf(d.lcoe, 2) })}</b><span>${T("solar cost per unit")}</span></div>
+        </div>
+        <div class="cmp">
+          <div><b>${T("Grid only")}</b><span>${T("Monthly bill")}</span><b>${tk(mo.billBefore)}</b></div>
+          <div class="on"><b style="color:var(--green)">${T("☀️ Grid + solar")}</b><span>${T("Monthly bill")}</span><b>${tk(mo.billAfter)}</b></div>
+        </div>
+        ${incOn && d.paybackNoExport !== d.paybackYears ? `<p class="hint">${T("Without the Tk 10.50 export income the payback is {y}.", { y: d.paybackNoExport == null ? T("over {n} years", { n: digits(d.years) }) : T("{y} yrs", { y: n1(d.paybackNoExport) }) })}</p>` : ""}
+        <p class="hint">${T("Based on {b}: {u} units a month, {s}% used in daylight.", { b: basis, u: n0(base.monthKwh), s: digits(Math.round(base.daytimeShare * 100)) })}</p>
+      </div>
+      ${warn.length ? `<div class="note amber">⚠️ <span>${warn.map(esc).join(" ")}</span></div>` : ""}
       <div class="card">
-        <h2>${T("What solar can take over")}</h2>
-        <div class="pills">${fits.map(pill).join("")}</div>
-        <p class="hint">${T("Daytime loads match solar output. Evening loads need a battery or the grid.")}</p>
-        ${sunToday != null ? `<div class="note amber">☀️ <span>${T("Today in {p}: about {h} hours of full sun (Open-Meteo). The plan uses the yearly average of {a}.", { p: esc(place(S.weather.place)), h: n1(sunToday), a: n1(+A.sun_hours) })}</span></div>` : ""}
-        <div class="note blue">🔌 <span>${T("Battery-backed systems can sell surplus to the grid at Tk 10.50 per unit under the September 2026 scheme. This plan does not count that income.")}</span></div>
+        <div class="row"><h2>${T("Cash flow over {y} years", { y: digits(d.years) })}</h2><span class="pill green">${d.paybackYears == null ? "—" : T("Paid back in year {y}", { y: digits(Math.ceil(d.paybackYears)) })}</span></div>
+        ${svgCash(d.cashflow, d.capex.total)}
+        <p class="hint">${T("Green line: money in hand after the system cost. Amber dots: a new inverter or battery is bought that year.")}</p>
+      </div>
+      <div class="card">
+        <h2>${T("What it costs")}</h2>
+        <div class="mini">
+          <div><span>${T("Panels, inverter and installation")}</span><b>${tk(d.capex.panels)}</b></div>
+          ${d.capex.battery ? `<div><span>${T("Battery")}</span><b>${tk(d.capex.battery)}</b></div>` : ""}
+          <div><span>${T("Panel count and roof space")}</span><b>${T("{n} x {w} W, {a} m²", { n: digits(d.panelCount), w: digits(d.panelWatts), a: n0(d.roofM2) })}</b></div>
+          <div><span>${T("Later costs: {y} years of upkeep and replacements", { y: digits(d.years) })}</span><b>${tk(omTotal + repl)}</b></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>${T("Where the benefit comes from")}</h2>
+        <div class="mini">
+          <div><span>${T("Electricity you stop buying")}</span><b>${tk(mo.avoidedTk)} ${T("a month")}</b></div>
+          ${SOL.nem ? `<div><span>${T("Extra units paid every 3 months")}</span><b>${tk(mo.exportTk)} ${T("a month")}</b></div>` : ""}
+          <div><span>${T("Panels make in year 1")}</span><b>${T("{n} kWh", { n: n0(y1.genKwh) })}</b></div>
+          ${SOL.nem ? `<div><span>${T("Units credited against your bill")}</span><b>${T("{n} kWh", { n: n0(y1.creditKwh) })}</b></div><div><span>${T("Left over and paid for")}</span><b>${T("{n} kWh", { n: n0(y1.exportKwh) })}</b></div>`
+            : `<div><span>${T("Used in daylight")}</span><b>${T("{n} kWh", { n: n0(y1.usedKwh) })}</b></div>${d.batteryKwh ? `<div><span>${T("Moved to evening by the battery")}</span><b>${T("{n} kWh", { n: n0(y1.shiftedKwh) })}</b></div>` : ""}<div><span>${T("Lost (not used)")}</span><b>${T("{n} kWh", { n: n0(y1.wastedKwh) })}</b></div>`}
+          <div><span>${T("Less carbon from the grid")}</span><b>${T("{n} t CO₂ a year", { n: nf(d.co2TonnesYear, 1) })}</b></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>${T("Output through the year")}</h2>
+        <div class="years mon">${mo.genKwh.map((v, i) => `<div style="height:${(v / maxG) * 100}%" title="${esc(`${mNames[i]}: ${n0(v)} kWh`)}"></div>`).join("")}<i style="bottom:${useLine}%"></i></div>
+        <div class="yl">${mNames.map((n) => `<span>${esc(n)}</span>`).join("")}</div>
+        <p class="hint">${T("Bars: what the panels make each month. Line: what you use. The monsoon months (June to September) make the least.")}</p>
       </div>
       <div class="card">
         <h2>${T("Assumptions")}</h2>
         <div class="mini">
-          <div><span>${T("Full-sun hours a day")}</span><b>${n1(+A.sun_hours)}</b></div>
-          <div><span>${T("System performance")}</span><b>${digits(Math.round(+A.performance_ratio * 100))}%</b></div>
-          <div><span>${T("Cost per kW")}</span><b>${T("Tk {n}", { n: n0(+A.cost_per_kw) })}${A.verified ? "" : " ⚠️"}</b></div>
-          <div><span>${T("Daytime share of use")}</span><b>${digits(Math.round(share * 100))}%</b></div>
+          <div><span>${T("Full-sun hours a day")}</span><b>${n1(a.sunHours)}</b></div>
+          <div><span>${T("System performance")}</span><b>${digits(Math.round(a.performanceRatio * 100))}%</b></div>
+          <div><span>${T("Cost per kW")}</span><b>${tk(a.costPerKw)}${A.verified ? "" : " ⚠️"}</b></div>
+          <div><span>${T("Fixed cost")}</span><b>${tk(a.fixedCost)}</b></div>
+          <div><span>${T("Battery cost per kWh")}</span><b>${tk(a.batteryCostPerKwh)}</b></div>
+          <div><span>${T("Panel wear")}</span><b>${T("{a}% first year, then {b}% a year", { a: digits(n1(a.degradationFirst * 100)), b: digits(n1(a.degradationPerYear * 100)) })}</b></div>
+          <div><span>${T("Export price")}</span><b>${T("Tk {a} then Tk {b}", { a: nf(a.exportIncentive, 2), b: nf(a.exportAfter, 2) })}</b></div>
         </div>
-        ${A.verified ? "" : `<div class="note amber">⚠️ <span>${T("The cost per kW is not verified for small home systems. Get an installer quote before deciding.")}</span></div>`}
+        ${A.verified ? "" : `<div class="note amber">⚠️ <span>${T("Costs are market estimates, not installer quotes. Get two quotes before deciding.")}</span></div>`}
+        ${A.model_notes?.battery_required_for_incentive ? `<div class="note blue">🔌 <span>${esc(A.model_notes.battery_required_for_incentive)}</span></div>` : ""}
         <p class="src">${T("Sources:")} ${esc(A.source)}</p>
-      </div>
-    </div>`;
+      </div>`;
 }
 
 // ---------------------------------------------------------------- energy agent

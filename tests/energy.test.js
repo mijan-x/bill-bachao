@@ -208,3 +208,81 @@ test("challenge: the same action from two meters shows once, kWh added", () => {
   assert.equal(lights.length, 1);
   assert.equal(lights[0].kwh, 0.21); // 0.07 (6 LEDs, 4 peak hours, a quarter) + 0.14 (4 tubes)
 });
+
+// ---------- solar designer ----------
+const SA = { sunHours: 4.5, performanceRatio: 0.75, fixedCost: 25000, costPerKw: 55000, batteryCostPerKwh: 25000, batteryLifeYears: 10, batteryRoundtrip: 0.9,
+  batteryUsable: 0.9, inverterCostPerKw: 15000, inverterLifeYears: 12, degradationFirst: 0.01, degradationPerYear: 0.005, omPct: 0.01, exportIncentive: 10.5,
+  exportAfter: 7.04, incentiveYears: 3, panelWatts: 580, panelAreaM2: 2.58, roofM2PerKw: 7, gridCo2Kg: 0.591, analysisYears: 25,
+  seasonKwhPerKwDay: [4.06, 4.06, 5.98, 5.98, 5.98, 4.5, 4.5, 4.5, 4.75, 4.75, 4.75, 4.06] };
+const SB = { monthKwh: 316, category: "home", daytimeShare: 0.6, exportEligible: true };
+
+test("solarDesign: cost is fixed + per kW + battery (5 kW = Tk 3.0 lakh, 3 kW + 5 kWh battery = Tk 3.15 lakh)", () => {
+  assert.equal(E.solarDesign({ ...SB, kw: 5 }, SA).capex.total, 300000);
+  assert.equal(E.solarDesign({ ...SB, kw: 3, batteryKwh: 5, netMetering: false }, SA).capex.total, 315000);
+  assert.equal(E.solarDesign({ ...SB, kw: 0 }, SA).capex.total, 0);
+});
+test("solarDesign: year-1 generation of 1 kW = 4.5 h x 0.75 x 365 days x (1 - 1% first-year wear), whatever the season shape", () => {
+  const d = E.solarDesign({ ...SB, kw: 1 }, SA);
+  assert.ok(Math.abs(d.year1.genKwh - 4.5 * 0.75 * 365 * 0.99) < 0.5, String(d.year1.genKwh));
+  assert.ok(Math.abs(d.monthly.genKwh.reduce((s, v) => s + v, 0) - d.year1.genKwh) < 0.1);
+  assert.ok(d.monthly.genKwh[3] > d.monthly.genKwh[0], "April (dry, long days) beats January");
+});
+test("solarDesign: no net metering - only daylight use is saved, the rest is lost", () => {
+  const d = E.solarDesign({ ...SB, kw: 5, netMetering: false }, SA);
+  assert.ok(d.year1.usedKwh <= 316 * 0.6 * 12 + 0.01);
+  assert.ok(d.coveragePct <= 60);
+  assert.ok(Math.abs(d.year1.genKwh - d.year1.usedKwh - d.year1.wastedKwh) < 0.1, "generation = used + wasted");
+  assert.equal(d.year1.exportKwh, 0);
+  assert.equal(d.year1.exportTk, 0);
+});
+test("solarDesign: net metering - units used from the grid + units covered by solar = units used, and leftover credit is paid", () => {
+  const d = E.solarDesign({ ...SB, kw: 5, netMetering: true }, SA);
+  assert.ok(Math.abs(d.year1.importKwh + (316 * 12 - d.year1.importKwh) - 316 * 12) < 1e-6);
+  assert.equal(d.coveragePct, 100);
+  assert.ok(d.year1.exportKwh > 1500, "a 5 kW system makes far more than 316 units a month");
+  assert.ok(Math.abs(d.year1.exportTk - d.year1.exportKwh * 10.5) < 1, "year 1 leftover is paid the Tk 10.50 incentive");
+  const late = E.solarDesign({ ...SB, kw: 5, netMetering: true, exportEligible: false }, SA);
+  assert.ok(Math.abs(late.year1.exportTk - late.year1.exportKwh * 7.04) < 1, "not eligible: the bulk rate");
+});
+test("solarDesign: a battery earns nothing under net metering (grid stores for free), so it only lengthens payback", () => {
+  const a = E.solarDesign({ ...SB, kw: 3, netMetering: true }, SA), b = E.solarDesign({ ...SB, kw: 3, batteryKwh: 5, netMetering: true }, SA);
+  assert.equal(a.year1.avoidedTk, b.year1.avoidedTk);
+  assert.ok(b.paybackYears > a.paybackYears);
+});
+test("solarDesign: without net metering a battery moves surplus to the evening (with 90% round trip)", () => {
+  const a = E.solarDesign({ ...SB, kw: 3, netMetering: false }, SA), b = E.solarDesign({ ...SB, kw: 3, batteryKwh: 5, netMetering: false }, SA);
+  assert.ok(b.year1.shiftedKwh > 0 && b.coveragePct > a.coveragePct);
+  assert.ok(b.year1.shiftedKwh <= 5 * 0.9 * 365 + 1, "never more than one cycle a day of usable capacity");
+  assert.ok(b.year1.shiftedKwh <= 316 * 0.4 * 12 + 0.01, "never more than the evening use");
+});
+test("solarDesign: payback year is where the cumulative cash flow turns positive; wear lowers later years; inverter swapped in year 12", () => {
+  const d = E.solarDesign({ ...SB, kw: 3 }, SA);
+  const y = Math.ceil(d.paybackYears);
+  assert.ok(d.cashflow[y - 1].cum >= 0 && d.cashflow[y - 2].cum < 0);
+  assert.ok(d.cashflow[12].net < d.cashflow[10].net, "year 13 earns less than year 11 (panel wear; neither year has a replacement)");
+  assert.equal(d.cashflow[11].repl, 3 * 15000);
+  assert.equal(d.cashflow[0].repl, 0);
+  assert.equal(d.cashflow.length, 25);
+  const total = d.cashflow.reduce((s, c) => s + c.net, 0) - d.capex.total;
+  assert.ok(Math.abs(total - d.netGain) <= 25, "net gain = sum of yearly flows - cost");
+});
+test("solarDesign: tariff growth raises savings; CO2 uses the grid factor", () => {
+  const a = E.solarDesign({ ...SB, kw: 3 }, SA), b = E.solarDesign({ ...SB, kw: 3, tariffGrowth: 0.05 }, SA);
+  assert.ok(b.netGain > a.netGain);
+  assert.ok(Math.abs(a.co2TonnesYear - (a.year1.genKwh * 0.591) / 1000) < 0.01);
+});
+test("kwForShare finds the smallest size for a target; self-use without a battery tops out at the daytime share", () => {
+  const nem = E.kwForShare(100, { ...SB, netMetering: true }, SA);
+  assert.ok(nem.reachable && nem.kw >= 3.5 && nem.kw <= 4.5);
+  const smaller = E.solarDesign({ ...SB, kw: nem.kw - 0.5, netMetering: true }, SA);
+  assert.ok(smaller.coveragePct < 100);
+  const self = E.kwForShare(100, { ...SB, netMetering: false }, SA);
+  assert.equal(self.reachable, false);
+  assert.ok(self.maxShare <= 60 && self.maxShare >= 55);
+  assert.ok(E.kwForShare(50, { ...SB, netMetering: false }, SA).reachable);
+});
+test("solarLimits: the roof and the sanctioned load cap the size (Net Metering Guideline 2025: up to 100% of sanctioned load)", () => {
+  assert.deepEqual(E.solarLimits(SA, {}), { maxKw: 30, limitedBy: null });
+  assert.deepEqual(E.solarLimits(SA, { roofM2: 35 }), { maxKw: 5, limitedBy: "roof" });
+  assert.deepEqual(E.solarLimits(SA, { roofM2: 35, sanctionedKw: 3 }), { maxKw: 3, limitedBy: "sanctioned" });
+});

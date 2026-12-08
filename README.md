@@ -18,7 +18,7 @@ ClimateSphere AI → Energy Brain · International AI Builders Congress 2026 · 
 | Weather tips | Today's forecast for your upazila (Open-Meteo, cached 3 hours) turned into tips for your appliances. In dangerous heat (feels like 41°C or more) it never suggests less cooling. |
 | Tonight's challenge | Actions from your own appliances that move use out of 7 to 11 PM, a kWh target and a streak. |
 | Read my meter | Photo of the meter → the reading (kWh, or the prepaid balance), checked and saved. Readings replace the appliance estimate with measured use and warn before you cross into a dearer slab. The photo is not stored. |
-| Go solar | Rooftop system size, how much of your use it covers, monthly saving, cost and payback. |
+| Go solar | Pick a system size or a share of your units, add a battery, set roof shade and area. It shows cost, monthly benefit, payback, 25-year gain, yearly return and seasonal output, from sourced Bangladesh prices and sun data. |
 | Energy agent | Chat in English or Bangla, typed or spoken. It answers from your own meters, readings and weather using the same engine (bill, what-if, saving ideas, solar, challenge) and a knowledge base with named sources. It never states a figure a tool did not give it. Voice uses the browser's speech features: the mic works in Chrome, Edge and Safari; answers can be read aloud (Bangla needs a Bangla voice on the device). |
 | Language and theme | A switch in the top-right corner of every page changes the whole app between বাংলা and English (numbers and dates too) and between light and dark. Both choices are remembered on the device. |
 

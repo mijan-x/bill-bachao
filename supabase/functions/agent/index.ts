@@ -35,7 +35,7 @@ const TOOLS = [
   { name: "estimate_bill", description: "Bill breakdown for a meter. Without units it uses this month's projection.", parameters: { type: "object", properties: { meter: { type: "string", description: "Meter name, e.g. 'Home meter'. Optional." }, units: { type: "number", description: "kWh for the month. Optional." } } } },
   { name: "what_if", description: "Change one appliance's hours per day or quantity and get the kWh and taka saved per month.", parameters: { type: "object", properties: { meter: { type: "string" }, appliance: { type: "string", description: "Appliance name, e.g. 'AC'" }, hours_per_day: { type: "number" }, quantity: { type: "integer" } }, required: ["appliance"] } },
   { name: "saving_ideas", description: "Ranked ways to cut this meter's bill: for each appliance, the kWh and taka saved per month by running it one hour less a day.", parameters: { type: "object", properties: { meter: { type: "string" } } } },
-  { name: "solar_plan", description: "Rooftop solar size, coverage, monthly saving and payback for a meter.", parameters: { type: "object", properties: { meter: { type: "string" } } } },
+  { name: "solar_plan", description: "Rooftop solar design for a meter: cost, monthly benefit, payback, 25-year gain. Optional kw (size), battery_kwh, net_metering (default true). Without kw it picks the size that covers all units.", parameters: { type: "object", properties: { meter: { type: "string" }, kw: { type: "number" }, battery_kwh: { type: "number" }, net_metering: { type: "boolean" } } } },
   { name: "weather", description: "Forecast for the user's area (3 days) and weather tips for their appliances.", parameters: { type: "object", properties: {} } },
   { name: "tonight_challenge", description: "Tonight's 7 to 11 PM challenge: actions from the user's appliances and kWh each moves.", parameters: { type: "object", properties: {} } },
   { name: "search_knowledge", description: "Search Bill Bachao's knowledge base (tariff rules, peak hours, safe cooling, app help).", parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } },
@@ -131,10 +131,21 @@ async function runTool(c: Ctx, name: string, args: any): Promise<unknown> {
     case "solar_plan": {
       const m = pickMeter(c, args.meter); if (!m || !c.solar) return { error: "no meter or no solar assumptions" };
       const f = meterFacts(c, m), A = c.solar, share = E.daytimeShare(f.list) ?? +A.daytime_share;
-      const p = E.solarPlan(f.units, m.category, { sunHours: +A.sun_hours, performanceRatio: +A.performance_ratio, costPerKw: +A.cost_per_kw, daytimeShare: share, exportCredit: 0 }, c.tariffs);
-      return { meter: m.label, system_kw: p.kw, covers_percent_of_use: p.coverage, tk_saved_per_month: p.monthlyTkSaved, install_cost_tk: p.installCost,
-        payback_years: p.paybackYears, bill_before_tk: p.billBefore, bill_after_tk: p.billAfter, daytime_share: share,
-        cost_per_kw_verified: !!A.verified, note: "Cost per kW is an unverified estimate for small home systems; get an installer quote. Battery-backed systems can sell surplus at Tk 10.50 per unit (Sep 2026 scheme), not counted." };
+      const yrs = Math.max(0, Math.min(3, (new Date(A.incentive_until).getTime() - Date.now()) / (365.25 * 864e5)));
+      const a = { sunHours: +A.sun_hours, performanceRatio: +A.performance_ratio, fixedCost: +A.fixed_cost, costPerKw: +A.cost_per_kw, batteryCostPerKwh: +A.battery_cost_per_kwh,
+        batteryLifeYears: +A.battery_life_years, batteryRoundtrip: +A.battery_roundtrip, batteryUsable: +A.battery_usable, inverterCostPerKw: +A.inverter_cost_per_kw,
+        inverterLifeYears: +A.inverter_life_years, degradationFirst: +A.degradation_first, degradationPerYear: +A.degradation_per_year, omPct: +A.om_pct,
+        exportIncentive: +A.export_incentive, exportAfter: +A.export_after, incentiveYears: yrs, panelWatts: +A.panel_watts, panelAreaM2: +A.panel_area_m2,
+        roofM2PerKw: +A.roof_m2_per_kw, gridCo2Kg: +A.grid_co2_kg, analysisYears: +A.analysis_years, seasonKwhPerKwDay: A.season_kwh_per_kw_day };
+      const base = { monthKwh: f.units, category: m.category, daytimeShare: share, netMetering: args.net_metering !== false, batteryKwh: Math.max(0, +args.battery_kwh || 0),
+        exportEligible: Date.now() <= new Date(A.install_deadline).getTime() };
+      const kw = +args.kw > 0 ? +args.kw : E.kwForShare(100, base, a, c.tariffs).kw;
+      const d = E.solarDesign({ ...base, kw }, a, c.tariffs);
+      return { meter: m.label, system_kw: d.kw, battery_kwh: d.batteryKwh, net_metering: d.netMetering, covers_percent_of_use: d.coveragePct, total_cost_tk: d.capex.total,
+        tk_benefit_per_month: Math.round(d.monthly.netTk), payback_years: d.paybackYears, payback_years_without_export_income: d.paybackNoExport,
+        net_gain_tk_over_years: d.netGain, years: d.years, irr_percent: d.irr == null ? null : Math.round(d.irr * 1000) / 10, bill_before_tk: Math.round(d.monthly.billBefore),
+        bill_after_tk: Math.round(d.monthly.billAfter), panels: d.panelCount, roof_m2: d.roofM2, daytime_share: share, cost_per_kw_verified: !!A.verified,
+        note: "Costs are market estimates, not installer quotes; get two quotes. Tk 10.50 per exported unit applies only if installed before 28 Feb 2027 (up to 3 years); whether a battery is required for it is unclear. The solar section of the app lets the user change size, share, battery and roof." };
     }
     case "weather": {
       const days = await weatherDays(c);

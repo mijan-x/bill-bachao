@@ -130,6 +130,127 @@
       genMonthKwh: r2(gen), usedMonthKwh: r2(used), daytimeKwh: r2(daytimeKwh), billBefore: gridBefore, billAfter: gridAfter };
   }
 
+
+  // ---------- solar designer: any size, net metering or self-use, optional battery, 25-year cash flow ----------
+  // a: assumptions (camelCase, from the solar_assumptions row): sunHours, performanceRatio, fixedCost, costPerKw,
+  //    batteryCostPerKwh, batteryLifeYears, batteryRoundtrip, batteryUsable, inverterCostPerKw, inverterLifeYears,
+  //    degradationFirst, degradationPerYear, omPct, exportIncentive, exportAfter, incentiveYears, panelWatts, panelAreaM2,
+  //    roofM2PerKw, gridCo2Kg, analysisYears, seasonKwhPerKwDay[12]
+  // inp: { monthKwh, category, kw, batteryKwh, daytimeShare, derate, netMetering, exportEligible, tariffGrowth }
+  // Two ways to use the panels:
+  //  - netMetering true: a two-way meter credits every exported unit against later imports (credits carry forward,
+  //    leftover credit is paid every 3 months at the export rate). When the grid stores your surplus for free a battery
+  //    earns nothing; it is only backup, so its cost counts and its energy does not.
+  //  - netMetering false: only what you use in daylight (plus what a battery moves to the evening) is saved; the rest is lost.
+  const DAYS_PM = 365 / 12;
+  function seasonFactors(season) {
+    const s = Array.isArray(season) && season.length === 12 ? season.map(Number) : Array(12).fill(1);
+    const m = s.reduce((x, y) => x + y, 0) / 12;
+    return s.map(v => v / m);
+  }
+  function solarCapex(kw, batteryKwh, a) {
+    if (!(kw > 0)) return { panels: 0, battery: 0, total: 0 };
+    const panels = a.fixedCost + kw * a.costPerKw, battery = (batteryKwh || 0) * a.batteryCostPerKwh;
+    return { panels: Math.round(panels), battery: Math.round(battery), total: Math.round(panels + battery) };
+  }
+  // One year of running. ageFactor = panel wear, rate = Tk paid for each leftover exported unit.
+  function solarYear(inp, a, table, ageFactor, rate) {
+    const { monthKwh, category, kw, batteryKwh = 0, derate = 1, netMetering = true } = inp, f = seasonFactors(a.seasonKwhPerKwDay);
+    const dayKwh = monthKwh * inp.daytimeShare, eveKwh = monthKwh - dayKwh;
+    const before = bill(category, monthKwh, {}, table).total;
+    const t = { gen: 0, used: 0, shifted: 0, credited: 0, exported: 0, wasted: 0, imported: 0, avoided: 0, exportTk: 0, billAfter: 0 }, gens = [];
+    let credit = 0;
+    for (let m = 0; m < 12; m++) {
+      const gen = kw * a.sunHours * a.performanceRatio * derate * DAYS_PM * f[m] * ageFactor;
+      let billed;
+      if (netMetering) {
+        const net = monthKwh - gen;
+        if (net <= 0) { credit += -net; billed = 0; t.used += Math.min(gen, dayKwh); t.credited += monthKwh - Math.min(gen, dayKwh); }
+        else { const use = Math.min(credit, net); credit -= use; billed = net - use; t.used += Math.min(gen, dayKwh); t.credited += Math.max(0, gen - Math.min(gen, dayKwh)) + use; }
+        if ((m + 1) % 3 === 0 && credit > 0) { t.exported += credit; t.exportTk += credit * rate; credit = 0; }
+      } else {
+        const used = Math.min(gen, dayKwh), surplus = gen - used;
+        const cap = batteryKwh * a.batteryUsable * DAYS_PM;
+        const shifted = batteryKwh > 0 ? Math.min(surplus * a.batteryRoundtrip, eveKwh, cap) : 0;
+        t.used += used; t.shifted += shifted; t.wasted += surplus - (batteryKwh > 0 ? shifted / a.batteryRoundtrip : 0);
+        billed = monthKwh - used - shifted;
+      }
+      const after = bill(category, Math.max(0, billed), {}, table).total;
+      t.gen += gen; t.imported += billed; t.avoided += before - after; t.billAfter += after; gens.push(gen);
+    }
+    return { ...t, billBefore: before * 12, gens };
+  }
+  function solarRun(inp, a, table, exportOn) {
+    const years = a.analysisYears || 25, capex = solarCapex(inp.kw, inp.batteryKwh, a), g = inp.tariffGrowth || 0;
+    const incYears = inp.exportEligible ? Math.max(0, Math.min(a.incentiveYears ?? 3, 3)) : 0;
+    const flows = [-capex.total], yearly = [];
+    let cum = -capex.total, payback = null, totalGen = 0, totalCost = capex.total;
+    for (let y = 1; y <= years; y++) {
+      const age = (1 - a.degradationFirst) * Math.pow(1 - a.degradationPerYear, y - 1);
+      const share = Math.max(0, Math.min(1, incYears - (y - 1)));
+      const rate = exportOn ? share * a.exportIncentive + (1 - share) * a.exportAfter : 0;
+      const r = solarYear(inp, a, table, age, rate), scale = Math.pow(1 + g, y - 1);
+      const om = a.omPct * capex.panels;
+      let repl = 0;
+      if (inp.kw > 0 && y % a.inverterLifeYears === 0) repl += inp.kw * a.inverterCostPerKw;
+      if (inp.batteryKwh > 0 && y % a.batteryLifeYears === 0) repl += inp.batteryKwh * a.batteryCostPerKwh;
+      const net = r.avoided * scale + r.exportTk - om - repl;
+      const prev = cum; cum += net; flows.push(net); totalGen += r.gen; totalCost += om + repl;
+      if (payback == null && cum >= 0 && net > 0) payback = (y - 1) + (-prev) / net;
+      yearly.push({ y, gen: r.gen, avoided: r.avoided * scale, exportTk: r.exportTk, om, repl, net, cum, r });
+    }
+    return { capex, flows, yearly, payback, totalGen, totalCost, net: cum };
+  }
+  function irr(flows) {
+    const npv = r => flows.reduce((s, v, i) => s + v / Math.pow(1 + r, i), 0);
+    if (!(flows[0] < 0) || npv(0) <= 0) return null;
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 60; i++) { const mid = (lo + hi) / 2; if (npv(mid) > 0) lo = mid; else hi = mid; }
+    return (lo + hi) / 2;
+  }
+  function solarDesign(inp, a, table = TARIFFS) {
+    const kw = Math.max(0, inp.kw || 0), batteryKwh = Math.max(0, inp.batteryKwh || 0);
+    const i2 = { ...inp, kw, batteryKwh, derate: inp.derate ?? 1, netMetering: inp.netMetering !== false };
+    const withEx = solarRun(i2, a, table, true), noEx = solarRun(i2, a, table, false);
+    const y1 = withEx.yearly[0], r1 = y1.r, monthKwh = inp.monthKwh;
+    const panelCount = kw > 0 ? Math.max(1, Math.round((kw * 1000) / a.panelWatts)) : 0;
+    const benefit1 = y1.avoided + y1.exportTk - y1.om;
+    const offset = monthKwh * 12 - r1.imported;
+    return {
+      kw, batteryKwh, netMetering: i2.netMetering, panelCount, panelWatts: a.panelWatts, roofM2: Math.round(kw * a.roofM2PerKw),
+      capex: withEx.capex,
+      year1: { genKwh: r2(r1.gen), usedKwh: r2(r1.used), shiftedKwh: r2(r1.shifted), creditKwh: r2(r1.credited), exportKwh: r2(r1.exported), wastedKwh: r2(r1.wasted),
+        importKwh: r2(r1.imported), billBefore: r2(r1.billBefore), billAfter: r2(r1.billAfter), avoidedTk: r2(y1.avoided), exportTk: r2(y1.exportTk), omTk: r2(y1.om), netTk: r2(benefit1) },
+      monthly: { genKwh: r1.gens.map(r2), billBefore: r2(r1.billBefore / 12), billAfter: r2(r1.billAfter / 12), avoidedTk: r2(y1.avoided / 12), exportTk: r2(y1.exportTk / 12), netTk: r2(benefit1 / 12) },
+      coveragePct: monthKwh ? Math.round((offset / 12 / monthKwh) * 100) : 0,
+      genVsUsePct: monthKwh ? Math.round((r1.gen / 12 / monthKwh) * 100) : 0,
+      paybackYears: withEx.payback == null ? null : Math.round(withEx.payback * 10) / 10,
+      paybackNoExport: noEx.payback == null ? null : Math.round(noEx.payback * 10) / 10,
+      irr: irr(withEx.flows), netGain: Math.round(withEx.net), netGainNoExport: Math.round(noEx.net), years: a.analysisYears || 25,
+      lcoe: withEx.totalGen > 0 ? r2(withEx.totalCost / withEx.totalGen) : null,
+      co2TonnesYear: r2((r1.gen * a.gridCo2Kg) / 1000),
+      cashflow: withEx.yearly.map(y => ({ y: y.y, net: Math.round(y.net), cum: Math.round(y.cum), repl: Math.round(y.repl) })),
+    };
+  }
+  // Largest size the roof, the sanctioned load (Net Metering Guideline 2025: up to 100%) and the model allow.
+  function solarLimits(a, { roofM2, sanctionedKw } = {}) {
+    let max = 30, by = null;
+    if (roofM2 > 0) { const r = Math.floor((roofM2 / a.roofM2PerKw) * 2) / 2; if (r < max) { max = r; by = "roof"; } }
+    if (sanctionedKw > 0 && Math.floor(sanctionedKw * 2) / 2 < max) { max = Math.floor(sanctionedKw * 2) / 2; by = "sanctioned"; }
+    return { maxKw: Math.max(0.5, max), limitedBy: by };
+  }
+  // Smallest size (0.5 kW steps) whose share of the home's own units reaches targetPct; if it never does,
+  // the smallest size at which the share stops growing.
+  function kwForShare(targetPct, base, a, table = TARIFFS, maxKw = 30) {
+    let best = 0.5, bestShare = -1;
+    for (let kw = 0.5; kw <= maxKw + 1e-9; kw += 0.5) {
+      const d = solarDesign({ ...base, kw }, a, table);
+      if (d.coveragePct >= targetPct) return { kw, reachable: true, maxShare: d.coveragePct };
+      if (d.coveragePct > bestShare) { bestShare = d.coveragePct; best = kw; } else break;
+    }
+    return { kw: best, reachable: false, maxShare: bestShare };
+  }
+
   // ---------- meter readings (times are epoch ms; months use the runtime's local calendar) ----------
   const DAY_MS = 864e5;
   // readings: [{ kwh, at }] (any order; entries without kwh are ignored).
@@ -265,6 +386,6 @@
   }
 
   root.Energy = { TARIFFS, tariffsFromRows, daytimeShare, weatherTips, challengeActions, challengeTarget, streak, usageFromReadings, monthFromReadings, prepaidStatus, bill, marginalRate, dailyKwh, totalDailyKwh, monthlyKwh, shares, slabGuard,
-    costPerKwh, prepaidDaysLeft, recharge, lowBalance, whatIf, solarPlan };
+    costPerKwh, prepaidDaysLeft, recharge, lowBalance, whatIf, solarPlan, solarDesign, solarLimits, kwForShare, seasonFactors };
   if (typeof module !== "undefined" && module.exports) module.exports = root.Energy;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -163,7 +163,7 @@ body:has(#app:not([hidden])){display:block}
 .note.red{background:rgba(229,72,77,.10)}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .stat{background:var(--bg-elevated);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
-.stat b{font-size:18px;letter-spacing:-.01em}
+.stat b{font-size:18px;letter-spacing:-.01em;overflow-wrap:anywhere}
 .stat span{font-size:11px;color:var(--text-2)}
 .donut-row{display:flex;gap:20px;align-items:center;flex-wrap:wrap}
 .legend{flex:1;min-width:150px;display:flex;flex-direction:column;gap:8px;font-size:13px}
@@ -246,11 +246,23 @@ body:has(#app:not([hidden])){display:block}
 .inline-sel{flex-direction:row;align-items:center;gap:8px}
 .inline-sel select{width:auto;padding:10px 14px}
 .solar-grid{display:grid;grid-template-columns:1fr;gap:18px;align-items:start}
-@media (min-width:760px){.solar-grid{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}}
+@media (min-width:760px){.solar-grid{grid-template-columns:minmax(0,1fr) minmax(0,1.5fr)}#sol-ctl{position:sticky;top:12px}}
+.solar-grid>*{min-width:0}
+.presets{display:flex;flex-wrap:wrap;gap:8px}
+.presets .chip{cursor:pointer;color:var(--text)}
+.presets .chip:hover{border-color:var(--green)}
+label.sl{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px 10px}
+label.sl b{color:var(--text);font-size:14px}
+label.sl input{grid-column:1/-1;width:100%;accent-color:var(--green);padding:0}
+label.chk{flex-direction:row;align-items:flex-start;gap:10px;font-weight:400}
+label.chk input{width:auto;margin-top:2px;accent-color:var(--green)}
+.cash{width:100%;height:auto;display:block}
+.years.mon{position:relative}
+.years.mon i{position:absolute;left:0;right:0;height:0;border-top:2px dashed var(--amber)}
+.mini div{gap:12px}.mini b{text-align:right}
 .sol-hero{border:1.5px solid var(--green)}
 .sol-hero .big b{font-size:72px;color:var(--green)}
-.metrics{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
-@media (min-width:560px){.metrics{grid-template-columns:repeat(4,1fr)}}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:10px}
 .cmp{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .cmp>div{border:1px solid var(--border);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:6px;font-size:13px}
 .cmp>div.on{border:1.5px solid var(--green)}
