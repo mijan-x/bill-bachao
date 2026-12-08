@@ -21,7 +21,7 @@ ClimateSphere AI → Energy Brain · International AI Builders Congress 2026 · 
 | Go solar | Rooftop system size, how much of your use it covers, monthly saving, cost and payback. |
 | Energy agent | Chat in English or Bangla. It answers from your own meters, readings and weather using the same engine (bill, what-if, saving ideas, solar, challenge) and a knowledge base with named sources. It never states a figure a tool did not give it. |
 
-The layout works on phones (bottom tab bar, camera button) and desktops (sidebar).
+The layout adapts: phones get a bottom tab bar and camera button, narrow windows and tablets a slim side rail, and wider screens the full sidebar with two-column cards.
 
 ## Screenshots
 | Dashboard | Go solar | Energy agent (Bangla) |
@@ -79,7 +79,7 @@ Kept in the repo; not used by the live app.
 | `mcp/server.py` | `bill-bachao-mcp`: read-only tools over stdio or Streamable HTTP |
 | `local/redactor.py` | Removes personal data from bill photos on the team laptop (Tesseract + Ollama). Written, not yet run. |
 | `supabase/functions/coach/` | Hybrid-search coach used by the first prototype |
-| `scripts/seed_demo.py`, `db/schema.sql` | Simulated readings and the first schema |
+| `scripts/seed_demo.py`, `db/schema.sql` | Simulated readings and the first schema. Its household tables (empty) were dropped on 8 Dec 2026; the prototype page uses built-in demo data, so it still works. |
 
 ## Known limits
 - Anonymous sign-ins have no CAPTCHA yet; daily limits on the Edge Functions cap abuse for now.
