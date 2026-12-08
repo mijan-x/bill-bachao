@@ -310,7 +310,8 @@ body:has(#app:not([hidden])){display:block}
 .vchk input{width:18px;height:18px;accent-color:var(--amber);padding:0}
 .vstatus{color:var(--blue);font-weight:600;min-height:0}
 .vstatus:empty,#ag-vnote:empty{display:none}
-.speak{display:inline-flex;margin-top:8px;font:inherit;font-size:12px;font-weight:600;background:var(--bg-elevated);color:var(--text-2);border:0;border-radius:100px;padding:5px 11px;cursor:pointer}
+.speak{display:flex;width:max-content;margin-top:8px;font:inherit;font-size:12px;font-weight:600;background:var(--bg-elevated);color:var(--text-2);border:0;border-radius:100px;padding:5px 11px;cursor:pointer}
 .speak:hover{color:var(--text)}
 .dn-big{fill:var(--text)}
 .dn-small{fill:var(--muted)}
+.chat p.hint{margin:0}
