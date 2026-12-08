@@ -1,6 +1,7 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
 import { SUPABASE_URL, SUPABASE_KEY, LOGIN_DOMAIN } from "./config.js";
 import { DIVISIONS } from "./districts.js";
+import { T, lang, isBn, setLang, missing, n0, n1, nf, kwhS, digits, fmtDate, weekday, appl, applStore, dist, place, actionLabel, tipText, applyStatic } from "./i18n.js";
 
 const E = window.Energy; // shared/energy.js (copied to web/app/energy.js)
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
@@ -8,14 +9,13 @@ const $ = (id) => document.getElementById(id);
 const USERNAME = /^[a-z0-9_]{3,24}$/;
 const loginEmail = (u) => `${u}@${LOGIN_DOMAIN}`;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const n0 = (x) => Math.round(x).toLocaleString("en-US");
-const n1 = (x) => (Math.round(x * 10) / 10).toLocaleString("en-US");
 // Local calendar date (the database's current_date is UTC, which is a day behind in Dhaka after midnight).
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const isoLocal = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-const fmtDate = (iso) => { const [y, m, d] = String(iso).split("-").map(Number); return y ? new Date(y, m - 1, d).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : ""; };
 const CAT_LABEL = { home: "Home", business: "Business", industry: "Industry", agriculture: "Agriculture" };
-const COLORS = ["#F59E0B", "#2563EB", "#0E9F6E", "#93B4F5", "#E0E5EF"];
+const catL = (c) => (isBn() ? T(c) : CAT_LABEL[c]);
+const COLORS = ["#F59E0B", "#2563EB", "#0E9F6E", "#93B4F5", "var(--chart-rest)"];
+window.__i18nMissing = missing; // for checking translations from the console
 
 // ---------------------------------------------------------------- state
 const S = { user: null, profile: null, meters: [], tariffs: E.TARIFFS, tariffRows: [], catalog: [], editing: null, solar: null, weather: null, weatherErr: "", challenge: null, entries: [] };
@@ -24,6 +24,7 @@ const S = { user: null, profile: null, meters: [], tariffs: E.TARIFFS, tariffRow
 const AUTH_VIEWS = ["v-signup", "v-login"], APP_VIEWS = ["v-dash", "v-meter", "v-read", "v-solar", "v-agent", "v-account"];
 function showAuth(v) { $("app").hidden = true; $("auth").hidden = false; AUTH_VIEWS.forEach((x) => ($(x).hidden = x !== v)); }
 function showApp(v) {
+  if (v !== "v-agent") { stopSpeaking(); stopListening(); }
   $("auth").hidden = true; $("app").hidden = false;
   APP_VIEWS.forEach((x) => ($(x).hidden = x !== v));
   const tab = { "v-dash": "dash", "v-account": "account", "v-read": "read", "v-meter": "meter-new", "v-solar": "solar", "v-agent": "agent" }[v];
@@ -57,24 +58,30 @@ async function loadAll() {
 const toEngine = (a) => ({ name: a.name, watts: +a.watts, qty: +a.qty, hours: +a.hours, duty: +a.duty, period: a.period });
 
 // ---------------------------------------------------------------- auth screens
-for (const [div, ds] of Object.entries(DIVISIONS)) {
-  const g = document.createElement("optgroup"); g.label = div + " division";
-  for (const d of ds) { const o = document.createElement("option"); o.value = o.textContent = d; g.append(o); }
-  $("s-district").append(g);
+// District list (values stay English, the names shown follow the language).
+function buildDistricts() {
+  const sel = $("s-district"), cur = sel.value;
+  sel.innerHTML = `<option value="">${esc(T("Choose district"))}</option>`;
+  for (const [div, ds] of Object.entries(DIVISIONS)) {
+    const g = document.createElement("optgroup"); g.label = T("{d} division", { d: dist(div) });
+    for (const d of ds) { const o = document.createElement("option"); o.value = d; o.textContent = dist(d); g.append(o); }
+    sel.append(g);
+  }
+  sel.value = cur;
 }
 for (const id of ["s-username", "l-username"])
   $(id).addEventListener("input", (e) => { e.target.value = e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""); });
+const updateEyes = () => document.querySelectorAll(".eye").forEach((b) => (b.textContent = T($(b.dataset.for).type === "password" ? "Show" : "Hide")));
 document.querySelectorAll(".eye").forEach((b) => b.addEventListener("click", () => {
-  const i = $(b.dataset.for); const hidden = i.type === "password";
-  i.type = hidden ? "text" : "password"; b.textContent = hidden ? "Hide" : "Show";
+  const i = $(b.dataset.for); i.type = i.type === "password" ? "text" : "password"; updateEyes();
 }));
 
 // Same rules as supabase/functions/account (the server checks again).
 function passwordProblem(pw, username = "") {
-  if (pw.length < 8) return "Password: at least 8 characters.";
-  if (pw.length > 72) return "Password: at most 72 characters.";
-  if (username && pw.toLowerCase().includes(username)) return "Password must not contain your username.";
-  if (/^(.)\1+$/.test(pw) || /^(0123456789|12345678|123456789|password|qwertyui)/i.test(pw)) return "Choose a less common password.";
+  if (pw.length < 8) return T("Password: at least 8 characters.");
+  if (pw.length > 72) return T("Password: at most 72 characters.");
+  if (username && pw.toLowerCase().includes(username)) return T("Password must not contain your username.");
+  if (/^(.)\1+$/.test(pw) || /^(0123456789|12345678|123456789|password|qwertyui)/i.test(pw)) return T("Choose a less common password.");
   return null;
 }
 
@@ -86,7 +93,7 @@ async function callAccount(body) {
     body: JSON.stringify(body),
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || "Something went wrong. Try again.");
+  if (!r.ok) throw new Error(T(j.error || "Something went wrong. Try again."));
   return j;
 }
 
@@ -95,21 +102,21 @@ $("f-signup").addEventListener("submit", async (e) => {
   const name = $("s-name").value.trim(), district = $("s-district").value, upazila = $("s-upazila").value.trim();
   const username = $("s-username").value, password = $("s-password").value;
   const err = $("s-err"); err.textContent = "";
-  if (!name) return (err.textContent = "Enter your name.");
-  if (!district || !upazila) return (err.textContent = "Choose your district and type your upazila or area.");
-  if (!USERNAME.test(username)) return (err.textContent = "Username: 3 to 24 small letters, numbers or _.");
+  if (!name) return (err.textContent = T("Enter your name."));
+  if (!district || !upazila) return (err.textContent = T("Choose your district and type your upazila or area."));
+  if (!USERNAME.test(username)) return (err.textContent = T("Username: 3 to 24 small letters, numbers or _."));
   const pwErr = passwordProblem(password, username); if (pwErr) return (err.textContent = pwErr);
   $("s-btn").disabled = true;
   try {
     const { data: { session } } = await sb.auth.getSession();
     if (!session) {
       const { error } = await sb.auth.signInAnonymously();
-      if (error) throw new Error("Could not start a session. Check your connection.");
+      if (error) throw new Error(T("Could not start a session. Check your connection."));
     }
     await callAccount({ action: "register", display_name: name, username, district, upazila, password });
     // (No sign-out first: setting the password already ended the anonymous session on the server.)
     const { error } = await sb.auth.signInWithPassword({ email: loginEmail(username), password });
-    if (error) throw new Error("Account created. Please log in.");
+    if (error) throw new Error(T("Account created. Please log in."));
     $("s-password").value = "";
     await route();
   } catch (x) { err.textContent = x.message; }
@@ -122,12 +129,12 @@ $("f-login").addEventListener("submit", async (e) => {
   e.preventDefault();
   const username = $("l-username").value, password = $("l-password").value, err = $("l-err");
   err.textContent = "";
-  if (!USERNAME.test(username) || !password) return (err.textContent = "Enter your username and password.");
+  if (!USERNAME.test(username) || !password) return (err.textContent = T("Enter your username and password."));
   $("l-btn").disabled = true;
   try {
     await sb.auth.signOut({ scope: "local" }); // drop any unfinished anonymous session on this device
     const { error } = await sb.auth.signInWithPassword({ email: loginEmail(username), password });
-    if (error) throw new Error(error.status === 429 ? "Too many tries. Wait a few minutes." : "Username or password is wrong.");
+    if (error) throw new Error(T(error.status === 429 ? "Too many tries. Wait a few minutes." : "Username or password is wrong."));
     $("l-password").value = "";
     await route();
   } catch (x) { err.textContent = x.message; }
@@ -143,12 +150,12 @@ $("f-pw").addEventListener("submit", async (e) => {
   $("p-btn").disabled = true;
   const { error } = await sb.auth.updateUser({ password: pw });
   $("p-btn").disabled = false;
-  if (error) return (err.textContent = error.message.includes("different") ? "Use a different password from the current one." : "Could not change the password.");
-  $("p-new").value = ""; ok.textContent = "Password changed.";
+  if (error) return (err.textContent = T(error.message.includes("different") ? "Use a different password from the current one." : "Could not change the password."));
+  $("p-new").value = ""; ok.textContent = T("Password changed.");
 });
 $("h-out").addEventListener("click", async () => {
   await sb.auth.signOut({ scope: "local" });
-  S.meters = []; S.profile = null; AG.msgs = [];
+  S.meters = []; S.profile = null; AG.msgs = []; stopSpeaking();
   showAuth("v-login");
 });
 
@@ -212,60 +219,60 @@ function donut(shares, total) {
   if (rest > 0) parts.push({ name: "Other", kwh: rest, c: COLORS[4] });
   const sum = parts.reduce((s, p) => s + p.kwh, 0) || 1, R = 54, C = 2 * Math.PI * R;
   let off = 0;
-  const arcs = parts.map((p) => { const len = (p.kwh / sum) * C; const g = Math.max(0, len - 3); const el = `<circle r="${R}" cx="70" cy="70" fill="none" stroke="${p.c}" stroke-width="18" stroke-dasharray="${g} ${C - g}" stroke-dashoffset="${-off}" transform="rotate(-90 70 70)"/>`; off += len; return el; }).join("");
-  const legend = parts.map((p) => `<div><i style="background:${p.c}"></i><span>${esc(p.name)}</span><b>${Math.round((p.kwh / sum) * 100)}%</b></div>`).join("");
-  return `<div class="donut-row"><svg width="140" height="140" viewBox="0 0 140 140" role="img" aria-label="Share of electricity by appliance">${arcs}<text x="70" y="68" text-anchor="middle" font-size="22" font-weight="700" fill="#0F172A">${n0(total)}</text><text x="70" y="86" text-anchor="middle" font-size="10" fill="#8590A6">kWh / month</text></svg><div class="legend">${legend}</div></div>`;
+  const arcs = parts.map((p) => { const len = (p.kwh / sum) * C; const g = Math.max(0, len - 3); const el = `<circle r="${R}" cx="70" cy="70" fill="none" style="stroke:${p.c}" stroke-width="18" stroke-dasharray="${g} ${C - g}" stroke-dashoffset="${-off}" transform="rotate(-90 70 70)"/>`; off += len; return el; }).join("");
+  const legend = parts.map((p) => `<div><i style="background:${p.c}"></i><span>${esc(appl(p.name))}</span><b>${digits(Math.round((p.kwh / sum) * 100))}%</b></div>`).join("");
+  return `<div class="donut-row"><svg width="140" height="140" viewBox="0 0 140 140" role="img" aria-label="${esc(T("Share of electricity by appliance"))}">${arcs}<text x="70" y="68" text-anchor="middle" font-size="22" font-weight="700" class="dn-big">${n0(total)}</text><text x="70" y="86" text-anchor="middle" font-size="10" class="dn-small">${esc(T("kWh / month"))}</text></svg><div class="legend">${legend}</div></div>`;
 }
 
 function meterCard(m) {
   const x = meterMath(m);
-  const head = `<div class="row"><span class="eyebrow">${esc(m.label)} · ${m.billing} · ${CAT_LABEL[m.category]}</span>${x.t && !x.t.verified ? '<span class="pill gray" title="This category\'s rates are placeholders until checked against a real bill">Rates not verified</span>' : ""}</div>`;
+  const head = `<div class="row"><span class="eyebrow">${esc(m.label)} · ${esc(T(m.billing))} · ${esc(catL(m.category))}</span>${x.t && !x.t.verified ? `<span class="pill gray" title="${esc(T("This category's rates are placeholders until checked against a real bill"))}">${esc(T("Rates not verified"))}</span>` : ""}</div>`;
   let main = "";
   if (!x.list.length) {
-    main = `<div class="note amber">⚠️ No appliances yet. Add them so we can estimate your use.</div>`;
+    main = `<div class="note amber">${esc(T("⚠️ No appliances yet. Add them so we can estimate your use."))}</div>`;
   } else if (m.billing === "postpaid" && x.actual) {
     const a = x.actual, b = x.actualBill, edge = b.toNext != null && x.t.kind === "slab" ? E.bill(m.category, a.unitsSoFar, {}, S.tariffs) : null;
     const nextEdge = edge && edge.toNext != null ? a.unitsSoFar + edge.toNext : null;
-    main = `<div class="big"><span class="cur">Tk</span><b>${n0(b.total)}</b><span class="unit">projected this month</span></div>`;
-    if (nextEdge != null) main += `<div><div class="bar"><i style="width:${Math.min(100, (a.unitsSoFar / nextEdge) * 100)}%"></i></div><div class="barlbl"><span>${n0(a.unitsSoFar)} kWh used so far</span><span>Next slab at ${n0(nextEdge)} kWh</span></div></div>`;
+    main = `<div class="big"><span class="cur">${T("Tk")}</span><b>${n0(b.total)}</b><span class="unit">${T("projected this month")}</span></div>`;
+    if (nextEdge != null) main += `<div><div class="bar"><i style="width:${Math.min(100, (a.unitsSoFar / nextEdge) * 100)}%"></i></div><div class="barlbl"><span>${T("{n} kWh used so far", { n: n0(a.unitsSoFar) })}</span><span>${T("Next slab at {n} kWh", { n: n0(nextEdge) })}</span></div></div>`;
     if (x.guard.crossing) {
       const c = x.guard.crossing, rate = E.marginalRate(m.category, c.threshold, S.tariffs);
-      main += `<div class="note red">⚡ <span><b>At this pace you'll cross the ${n0(c.threshold)}-unit slab in ${c.daysToCross} day${c.daysToCross === 1 ? "" : "s"}.</b> Units above it cost Tk ${rate.toFixed(2)}. Use ${n1(c.cutPerDay)} kWh less a day to stay under.</span></div>`;
+      main += `<div class="note red">⚡ <span><b>${T(c.daysToCross === 1 ? "At this pace you'll cross the {t}-unit slab in {d} day." : "At this pace you'll cross the {t}-unit slab in {d} days.", { t: n0(c.threshold), d: digits(c.daysToCross) })}</b> ${T("Units above it cost Tk {r}. Use {c} kWh less a day to stay under.", { r: nf(rate, 2), c: n1(c.cutPerDay) })}</span></div>`;
     } else if (x.t.kind === "slab") {
-      main += `<div class="note amber">✅ <span>At ${n1(a.perDay)} kWh a day you stay under the next slab this month. Projected: ${n0(a.projected)} kWh.</span></div>`;
+      main += `<div class="note amber">✅ <span>${T("At {p} kWh a day you stay under the next slab this month. Projected: {n} kWh.", { p: n1(a.perDay), n: n0(a.projected) })}</span></div>`;
     }
-    main += `<p class="hint">📏 From your meter readings: ${n1(a.perDay)} kWh a day. Your appliance list explains ${n1(x.day)} kWh a day.</p>`;
+    main += `<p class="hint">${T("📏 From your meter readings: {a} kWh a day. Your appliance list explains {b} kWh a day.", { a: n1(a.perDay), b: n1(x.day) })}</p>`;
   } else if (m.billing === "postpaid") {
     const edge = x.bill.toNext != null ? x.month + x.bill.toNext : null;
     const nextRate = edge != null ? E.marginalRate(m.category, edge, S.tariffs) : null;
-    main = `<div class="big"><span class="cur">Tk</span><b>${n0(x.bill.total)}</b><span class="unit">estimated this month</span></div>`;
+    main = `<div class="big"><span class="cur">${T("Tk")}</span><b>${n0(x.bill.total)}</b><span class="unit">${T("estimated this month")}</span></div>`;
     if (edge != null) {
-      main += `<div><div class="bar"><i style="width:${Math.min(100, (x.month / edge) * 100)}%"></i></div><div class="barlbl"><span>${n0(x.month)} kWh a month</span><span>Next slab at ${n0(edge)} kWh</span></div></div>`;
+      main += `<div><div class="bar"><i style="width:${Math.min(100, (x.month / edge) * 100)}%"></i></div><div class="barlbl"><span>${T("{n} kWh a month", { n: n0(x.month) })}</span><span>${T("Next slab at {n} kWh", { n: n0(edge) })}</span></div></div>`;
       const close = x.bill.toNext <= Math.max(15, edge * 0.1);
-      main += `<div class="note ${close ? "red" : "amber"}">⚡ <span>${close ? `<b>Close to the next slab.</b> ` : ""}You are about ${n0(x.bill.toNext)} kWh under the ${n0(edge)}-unit slab. Units above it cost Tk ${nextRate.toFixed(2)} each.</span></div>`;
+      main += `<div class="note ${close ? "red" : "amber"}">⚡ <span>${close ? `<b>${T("Close to the next slab.")}</b> ` : ""}${T("You are about {n} kWh under the {e}-unit slab. Units above it cost Tk {r} each.", { n: n0(x.bill.toNext), e: n0(edge), r: nf(nextRate, 2) })}</span></div>`;
     } else {
-      main += `<div class="barlbl"><span>${n0(x.month)} kWh a month at Tk ${x.bill.rate.toFixed(2)} per kWh</span></div>`;
+      main += `<div class="barlbl"><span>${T("{n} kWh a month at Tk {r} per kWh", { n: n0(x.month), r: nf(x.bill.rate, 2) })}</span></div>`;
     }
-    main += x.lastKwh ? `<p class="hint">📏 Last reading ${n1(x.lastKwh.kwh)} kWh on ${fmtDate(isoLocal(x.lastKwh.at))}. Read the meter again tomorrow to see your real daily use.</p>` : `<p class="hint">📏 Estimated from your appliances. Read your meter to see your real use.</p>`;
+    main += x.lastKwh ? `<p class="hint">${T("📏 Last reading {k} kWh on {d}. Read the meter again tomorrow to see your real daily use.", { k: n1(x.lastKwh.kwh), d: fmtDate(isoLocal(x.lastKwh.at)) })}</p>` : `<p class="hint">${T("📏 Estimated from your appliances. Read your meter to see your real use.")}</p>`;
   } else {
     if (x.balance == null) {
-      main = `<div class="note amber">💳 Add your current balance to see how many days it lasts.</div>`;
+      main = `<div class="note amber">${T("💳 Add your current balance to see how many days it lasts.")}</div>`;
     } else {
       const low = E.lowBalance(x.daysLeft);
-      main = `<div class="big"><span class="cur">Tk</span><b>${n0(x.balance)}</b><span class="unit">balance (estimated)</span></div>
+      main = `<div class="big"><span class="cur">${T("Tk")}</span><b>${n0(x.balance)}</b><span class="unit">${T("balance (estimated)")}</span></div>
         <div><div class="bar green"><i style="width:${Math.min(100, ((x.daysLeft ?? 0) / 30) * 100)}%"></i></div></div>
-        <div class="row"><span class="pill ${low ? "red" : "green"}">${x.daysLeft == null ? "—" : `About ${x.daysLeft} day${x.daysLeft === 1 ? "" : "s"} left`}</span><span class="muted">Tk ${n0(x.perDayTk)} a day${x.balSource === "readings" ? " (from readings)" : ""}</span></div>
-        ${low ? `<div class="note red">🔔 <span><b>Recharge soon.</b> Your balance may run out in under 5 days.</span></div>` : ""}`;
+        <div class="row"><span class="pill ${low ? "red" : "green"}">${x.daysLeft == null ? "—" : T(x.daysLeft === 1 ? "About {n} day left" : "About {n} days left", { n: digits(x.daysLeft) })}</span><span class="muted">${T("Tk {n} a day", { n: n0(x.perDayTk) })}${x.balSource === "readings" ? T(" (from readings)") : ""}</span></div>
+        ${low ? `<div class="note red">🔔 <span><b>${T("Recharge soon.")}</b> ${T("Your balance may run out in under 5 days.")}</span></div>` : ""}`;
     }
-    main += `<form class="inline recharge" data-meter="${m.id}" novalidate><input type="number" inputmode="decimal" min="1" max="100000" step="1" placeholder="Amount, Tk" aria-label="Recharge amount in taka"><button class="btn" type="submit">+ Recharge</button></form>
-      ${x.recent?.length ? `<div class="mini">${x.recent.map((r) => `<div><span>Recharged ${esc(fmtDate(r.recharged_on))}</span><b>Tk ${n0(r.amount_tk)}</b></div>`).join("")}</div>` : ""}`;
+    main += `<form class="inline recharge" data-meter="${m.id}" novalidate><input type="number" inputmode="decimal" min="1" max="100000" step="1" placeholder="${esc(T("Amount, Tk"))}" aria-label="${esc(T("Recharge amount in taka"))}"><button class="btn" type="submit">${T("+ Recharge")}</button></form>
+      ${x.recent?.length ? `<div class="mini">${x.recent.map((r) => `<div><span>${T("Recharged {d}", { d: esc(fmtDate(r.recharged_on)) })}</span><b>${T("Tk {n}", { n: n0(r.amount_tk) })}</b></div>`).join("")}</div>` : ""}`;
   }
   const stats = !x.list.length ? "" : x.actual
-    ? `<div class="stats"><div class="stat"><b>${n1(x.actual.perDay)}</b><span>kWh a day (meter)</span></div><div class="stat"><b>${n0(x.actual.projected)}</b><span>kWh this month (projected)</span></div><div class="stat"><b>${x.evening}%</b><span>evening use (appliances)</span></div></div>`
-    : `<div class="stats"><div class="stat"><b>${n1(x.day)}</b><span>kWh a day (estimate)</span></div><div class="stat"><b>${n0(x.month)}</b><span>kWh a month</span></div><div class="stat"><b>${x.evening}%</b><span>evening use</span></div></div>`;
-  const idea = x.idea ? `<div class="note blue">💡 <span><b>Easiest saving:</b> run your ${esc(x.idea.name)} one hour less a day. That saves about ${x.idea.dailyKwhSaved < 1 ? x.idea.dailyKwhSaved.toFixed(2) : n1(x.idea.dailyKwhSaved)} kWh a day, or Tk ${n0(x.idea.monthlyTkSaved)} a month.</span></div>` : "";
-  const where = x.list.length ? `<div class="card"><h2>Where ${esc(m.label)}'s electricity goes</h2>${donut(x.shares, x.month)}</div>` : "";
-  return `<div class="card meter-card">${head}${main}${stats}${idea}<div class="cardrow"><button class="btn" type="button" data-read="${m.id}">📷 Read meter</button><button class="btn ghost" type="button" data-edit="${m.id}">Edit meter</button></div></div>${where}`;
+    ? `<div class="stats"><div class="stat"><b>${n1(x.actual.perDay)}</b><span>${T("kWh a day (meter)")}</span></div><div class="stat"><b>${n0(x.actual.projected)}</b><span>${T("kWh this month (projected)")}</span></div><div class="stat"><b>${digits(x.evening)}%</b><span>${T("evening use (appliances)")}</span></div></div>`
+    : `<div class="stats"><div class="stat"><b>${n1(x.day)}</b><span>${T("kWh a day (estimate)")}</span></div><div class="stat"><b>${n0(x.month)}</b><span>${T("kWh a month")}</span></div><div class="stat"><b>${digits(x.evening)}%</b><span>${T("evening use")}</span></div></div>`;
+  const idea = x.idea ? `<div class="note blue">💡 <span><b>${T("Easiest saving:")}</b> ${T("run your {x} one hour less a day. That saves about {k} kWh a day, or Tk {t} a month.", { x: esc(appl(x.idea.name)), k: kwhS(x.idea.dailyKwhSaved), t: n0(x.idea.monthlyTkSaved) })}</span></div>` : "";
+  const where = x.list.length ? `<div class="card"><h2>${T("Where {m}'s electricity goes", { m: esc(m.label) })}</h2>${donut(x.shares, x.month)}</div>` : "";
+  return `<div class="card meter-card">${head}${main}${stats}${idea}<div class="cardrow"><button class="btn" type="button" data-read="${m.id}">${T("📷 Read meter")}</button><button class="btn ghost" type="button" data-edit="${m.id}">${T("Edit meter")}</button></div></div>${where}`;
 }
 
 // ---------------------------------------------------------------- weather and evening challenge
@@ -281,23 +288,23 @@ async function loadWeather() {
   if (!$("v-dash").hidden) renderToday();
 }
 const wIcon = (d) => (d.heat_index_c >= 41 ? "🥵" : (d.rain_mm ?? 0) >= 5 || (d.rain_prob_pct ?? 0) >= 60 ? "🌧️" : (d.radiation_mj ?? 0) >= 15 ? "☀️" : "⛅");
-const dayName = (iso, i) => (i === 0 ? "Today" : i === 1 ? "Tomorrow" : new Date(iso + "T12:00:00").toLocaleDateString("en-GB", { weekday: "short" }));
+const dayName = (iso, i) => (i === 0 ? T("Today") : i === 1 ? T("Tomorrow") : weekday(iso));
 
 function renderToday() {
   const list = allAppliances(), w = S.weather?.days?.[0] ?? null;
   // weather card
   if (!S.weather) {
-    $("d-weather").innerHTML = `<h2>Weather tips</h2><p class="hint">${esc(S.weatherErr || "Loading the forecast for your area…")}</p>`;
+    $("d-weather").innerHTML = `<h2>${T("Weather tips")}</h2><p class="hint">${esc(T(S.weatherErr || "Loading the forecast for your area…"))}</p>`;
   } else {
     const tips = E.weatherTips(w, list);
-    $("d-weather").innerHTML = `<div class="wx"><div class="ic">${wIcon(w)}</div><div><b>${Math.round(w.tmax_c)}°C today</b><div class="hint">Feels like ${Math.round(w.heat_index_c)}°C · rain ${w.rain_prob_pct ?? 0}% · ${esc(S.weather.place)}</div></div></div>
-      ${tips.length ? tips.map((t) => `<div class="tip"><b>${esc(t.title)}</b><span>${esc(t.text)}${t.kwh > 0 ? ` ${t.moved ? "Moves" : "Saves"} about ${t.kwh < 1 ? t.kwh.toFixed(2) : n1(t.kwh)} kWh${t.moved ? " out of the peak" : ""}.` : ""}</span></div>`).join("") : `<div class="tip"><b>No special tip today</b><span>Normal weather for your appliances.</span></div>`}
-      <div class="wdays">${S.weather.days.map((d, i) => `<div><span>${dayName(d.day, i)}</span><b>${wIcon(d)} ${Math.round(d.tmax_c)}° / ${Math.round(d.tmin_c)}°</b></div>`).join("")}</div>
-      <p class="hint">Forecast: Open-Meteo</p>`;
+    $("d-weather").innerHTML = `<div class="wx"><div class="ic">${wIcon(w)}</div><div><b>${T("{t}°C today", { t: n0(w.tmax_c) })}</b><div class="hint">${T("Feels like {f}°C · rain {r}% · {p}", { f: n0(w.heat_index_c), r: digits(w.rain_prob_pct ?? 0), p: esc(place(S.weather.place)) })}</div></div></div>
+      ${tips.length ? tips.map((t) => `<div class="tip"><b>${esc(T(t.title))}</b><span>${esc(tipText(t.text))}${t.kwh > 0 ? " " + T(t.moved ? "Moves about {k} kWh out of the peak." : "Saves about {k} kWh.", { k: kwhS(t.kwh) }) : ""}</span></div>`).join("") : `<div class="tip"><b>${T("No special tip today")}</b><span>${T("Normal weather for your appliances.")}</span></div>`}
+      <div class="wdays">${S.weather.days.map((d, i) => `<div><span>${dayName(d.day, i)}</span><b>${wIcon(d)} ${n0(d.tmax_c)}° / ${n0(d.tmin_c)}°</b></div>`).join("")}</div>
+      <p class="hint">${T("Forecast: Open-Meteo")}</p>`;
   }
   // challenge card
   const c = S.challenge;
-  if (!c || !list.length) { $("d-challenge").innerHTML = `<h2>Tonight's challenge</h2><p class="hint">${c ? "Add appliances to your meter to join." : "No challenge today."}</p>`; return; }
+  if (!c || !list.length) { $("d-challenge").innerHTML = `<h2>${T("Tonight's challenge")}</h2><p class="hint">${T(c ? "Add appliances to your meter to join." : "No challenge today.")}</p>`; return; }
   const { safe, actions } = E.challengeActions(list, w?.heat_index_c, w?.tmax_c);
   const target = E.challengeTarget(actions, +c.target_kwh);
   const mine = S.entries.find((e) => e.challenge_id === c.id);
@@ -305,20 +312,20 @@ function renderToday() {
   const moved = actions.filter((a) => done.has(a.id)).reduce((s, a) => s + a.kwh, 0);
   const days = S.entries.filter((e) => +e.kwh_moved > 0 && e.challenges?.day).map((e) => e.challenges.day);
   const points = S.entries.reduce((s, e) => s + Math.round(+e.kwh_moved * 100), 0);
-  const h = new Date().getHours(), when = h < c.start_hour ? `Tonight · ${c.start_hour - 12} to ${c.end_hour - 12} PM` : h < c.end_hour ? "Happening now" : "Log what you did tonight";
-  $("d-challenge").innerHTML = `<div class="row"><div><h2>Tonight's challenge</h2><p class="hint">${when} · ease the evening peak</p></div><span class="pill ${safe ? "green" : "red"}">${safe ? "✓ Safe to join" : "🥵 Too hot"}</span></div>
-    ${safe ? "" : `<div class="note red">🥵 <span>It feels like ${Math.round(w.heat_index_c)}°C. Keep cooling on tonight; only the other actions count.</span></div>`}
-    <div><div class="bar"><i style="width:${Math.min(100, (moved / target) * 100)}%"></i></div><div class="barlbl"><span><b id="ch-moved">${moved.toFixed(1)}</b> of ${target.toFixed(1)} kWh moved</span><span>${moved >= target ? "🎉 Goal reached" : ""}</span></div></div>
-    <form id="f-challenge" class="acts">${actions.map((a) => `<label><input type="checkbox" value="${esc(a.id)}" data-kwh="${a.kwh}" ${done.has(a.id) ? "checked" : ""}><span>${esc(a.label)}</span><em>−${a.kwh < 1 ? a.kwh.toFixed(2) : n1(a.kwh)} kWh</em></label>`).join("")}
-      <button class="btn" type="submit" id="ch-save">${mine ? "Update tonight's actions" : "Join tonight"} ✓</button></form>
-    <div class="chstats"><div class="stat"><b>${points}</b><span>points</span></div><div class="stat"><b>${E.streak(days, today())}</b><span>night streak</span></div><div class="stat"><b>${n1(S.entries.reduce((s, e) => s + +e.kwh_moved, 0))}</b><span>kWh moved in total</span></div></div>
-    <p class="hint">kWh figures are estimates from your appliances.</p>`;
+  const h = new Date().getHours(), when = h < c.start_hour ? T("Tonight · {a} to {b} PM", { a: digits(c.start_hour - 12), b: digits(c.end_hour - 12) }) : h < c.end_hour ? T("Happening now") : T("Log what you did tonight");
+  $("d-challenge").innerHTML = `<div class="row"><div><h2>${T("Tonight's challenge")}</h2><p class="hint">${when} · ${T("ease the evening peak")}</p></div><span class="pill ${safe ? "green" : "red"}">${T(safe ? "✓ Safe to join" : "🥵 Too hot")}</span></div>
+    ${safe ? "" : `<div class="note red">🥵 <span>${T("It feels like {f}°C. Keep cooling on tonight; only the other actions count.", { f: n0(w.heat_index_c) })}</span></div>`}
+    <div><div class="bar"><i style="width:${Math.min(100, (moved / target) * 100)}%"></i></div><div class="barlbl"><span>${T("{m} of {t} kWh moved", { m: `<b id="ch-moved">${nf(moved, 1)}</b>`, t: nf(target, 1) })}</span><span>${moved >= target ? T("🎉 Goal reached") : ""}</span></div></div>
+    <form id="f-challenge" class="acts">${actions.map((a) => `<label><input type="checkbox" value="${esc(a.id)}" data-kwh="${a.kwh}" ${done.has(a.id) ? "checked" : ""}><span>${esc(actionLabel(a.label))}</span><em>−${T("{n} kWh", { n: kwhS(a.kwh) })}</em></label>`).join("")}
+      <button class="btn" type="submit" id="ch-save">${T(mine ? "Update tonight's actions" : "Join tonight")} ✓</button></form>
+    <div class="chstats"><div class="stat"><b>${n0(points)}</b><span>${T("points")}</span></div><div class="stat"><b>${digits(E.streak(days, today()))}</b><span>${T("night streak")}</span></div><div class="stat"><b>${n1(S.entries.reduce((s, e) => s + +e.kwh_moved, 0))}</b><span>${T("kWh moved in total")}</span></div></div>
+    <p class="hint">${T("kWh figures are estimates from your appliances.")}</p>`;
 }
 
 document.addEventListener("change", (e) => {
   const f = e.target.closest("#f-challenge"); if (!f) return;
   const moved = [...f.querySelectorAll("input:checked")].reduce((s, i) => s + +i.dataset.kwh, 0);
-  $("ch-moved").textContent = moved.toFixed(1);
+  $("ch-moved").textContent = nf(moved, 1);
 });
 document.addEventListener("submit", async (e) => {
   const f = e.target.closest("#f-challenge"); if (!f) return;
@@ -329,21 +336,21 @@ document.addEventListener("submit", async (e) => {
   const { error } = await sb.from("challenge_entries").upsert(
     { challenge_id: S.challenge.id, owner_id: S.user.id, meter_id: S.meters[0]?.id ?? null, kwh_moved: kwh, actions: ids },
     { onConflict: "challenge_id,owner_id" });
-  if (error) { $("ch-save").disabled = false; $("status").textContent = "Could not save tonight's actions."; return; }
+  if (error) { $("ch-save").disabled = false; $("status").textContent = T("Could not save tonight's actions."); return; }
   await loadAll(); renderToday();
 });
 
 function renderDash() {
   const p = S.profile, h = new Date().getHours();
-  $("d-daypart").textContent = h >= 5 && h < 12 ? "morning" : h >= 12 && h < 17 ? "afternoon" : "evening";
+  $("d-daypart").textContent = T(h >= 5 && h < 12 ? "morning" : h >= 12 && h < 17 ? "afternoon" : "evening");
   $("d-name").textContent = p.display_name.split(" ")[0];
   const fromReadings = S.meters.some((m) => meterMath(m).actual);
-  $("d-sub").textContent = `${p.upazila}, ${p.district} · ${S.meters.length} meter${S.meters.length === 1 ? "" : "s"} · ${fromReadings ? "from your meter readings and appliances" : "estimates from your appliances"}`;
+  $("d-sub").textContent = `${p.upazila}, ${dist(p.district)} · ${T(S.meters.length === 1 ? "{n} meter" : "{n} meters", { n: digits(S.meters.length) })} · ${T(fromReadings ? "from your meter readings and appliances" : "estimates from your appliances")}`;
   $("d-meters").innerHTML = S.meters.map(meterCard).join("");
   renderToday();
   $("me-initial").textContent = p.display_name[0]?.toUpperCase() ?? "?";
-  $("me-user").textContent = p.username; $("me-place").textContent = `${p.upazila}, ${p.district}`;
-  $("a-sub").textContent = `@${p.username} · ${p.upazila}, ${p.district}`;
+  $("me-user").textContent = p.username; $("me-place").textContent = `${p.upazila}, ${dist(p.district)}`;
+  $("a-sub").textContent = `@${p.username} · ${p.upazila}, ${dist(p.district)}`;
 }
 
 $("d-meters").addEventListener("click", (e) => {
@@ -358,48 +365,52 @@ $("d-meters").addEventListener("submit", async (e) => {
   const now = meterMath(m).balance ?? 0;
   f.querySelector("button").disabled = true;
   const { error } = await sb.from("recharges").insert({ meter_id: m.id, amount_tk: amt, balance_after_tk: Math.round((now + amt) * 100) / 100, recharged_on: today() });
-  if (error) { $("status").textContent = "Could not save the recharge."; f.querySelector("button").disabled = false; return; }
+  if (error) { $("status").textContent = T("Could not save the recharge."); f.querySelector("button").disabled = false; return; }
   await loadAll(); renderDash();
 });
 
 // ---------------------------------------------------------------- meter editor
 function draftFrom(m) {
-  if (!m) return { id: null, label: S.meters.length ? "" : "Home meter", billing: "postpaid", category: "home", kw: "", balance: "", items: [] };
+  if (!m) return { id: null, label: S.meters.length ? "" : T("Home meter"), billing: "postpaid", category: "home", kw: "", balance: "", items: [] };
   return { id: m.id, label: m.label, billing: m.billing, category: m.category, kw: +m.sanctioned_kw || "", balance: "",
     items: (m.meter_appliances ?? []).map((a) => ({ catalog_id: a.catalog_id, name: a.name, watts: +a.watts, qty: +a.qty, hours: +a.hours, duty: +a.duty, period: a.period })) };
 }
 
 function openEditor(m) {
   S.editing = draftFrom(m);
-  $("m-title").textContent = m ? `Edit ${m.label}` : S.meters.length ? "Add a meter" : "Set up your meter";
+  S.editingName = m?.label ?? null;
+  editorTitle();
   $("m-label").value = S.editing.label; $("m-kw").value = S.editing.kw; $("m-balance").value = "";
-  $("m-delete").hidden = !m; $("m-delete").dataset.sure = ""; $("m-delete").textContent = "Delete this meter";
+  $("m-delete").hidden = !m; $("m-delete").dataset.sure = ""; $("m-delete").textContent = T("Delete this meter");
   $("m-cancel").hidden = !S.meters.length; $("m-err").textContent = "";
   renderEditor(); showApp("v-meter");
 }
 
+function editorTitle() {
+  $("m-title").textContent = S.editingName ? T("Edit {m}", { m: S.editingName }) : T(S.meters.length ? "Add a meter" : "Set up your meter");
+}
 function renderEditor() {
   const d = S.editing;
   document.querySelectorAll("[data-billing]").forEach((b) => b.classList.toggle("on", b.dataset.billing === d.billing));
   document.querySelectorAll("[data-cat]").forEach((b) => b.classList.toggle("on", b.dataset.cat === d.category));
   $("m-bal-wrap").hidden = !(d.billing === "prepaid" && !d.id);
   // catalog for this category first, then the rest
-  const sel = $("m-add"); sel.innerHTML = '<option value="">+ Add an appliance</option>';
+  const sel = $("m-add"); sel.innerHTML = `<option value="">${esc(T("+ Add an appliance"))}</option>`;
   const mine = S.catalog.filter((c) => c.categories.includes(d.category)), other = S.catalog.filter((c) => !c.categories.includes(d.category));
-  const grp = (label, list) => { if (!list.length) return; const g = document.createElement("optgroup"); g.label = label; list.forEach((c) => { const o = document.createElement("option"); o.value = c.id; o.textContent = `${c.name} (${c.watts_min}–${c.watts_max} W)`; g.append(o); }); sel.append(g); };
-  grp(`Common for ${CAT_LABEL[d.category]}`, mine); grp("Others", other);
-  const o = document.createElement("option"); o.value = "__custom"; o.textContent = "Something else (type its watts)"; sel.append(o);
+  const grp = (label, list) => { if (!list.length) return; const g = document.createElement("optgroup"); g.label = label; list.forEach((c) => { const o = document.createElement("option"); o.value = c.id; o.textContent = `${appl(c.name)} (${digits(c.watts_min)}–${digits(c.watts_max)} W)`; g.append(o); }); sel.append(g); };
+  grp(T("Common for {c}", { c: catL(d.category) }), mine); grp(T("Others"), other);
+  const o = document.createElement("option"); o.value = "__custom"; o.textContent = T("Something else (type its watts)"); sel.append(o);
 
-  $("m-count").textContent = d.items.length ? `${d.items.length} item${d.items.length === 1 ? "" : "s"}` : "";
+  $("m-count").textContent = d.items.length ? T(d.items.length === 1 ? "{n} item" : "{n} items", { n: digits(d.items.length) }) : "";
   $("m-list").innerHTML = d.items.length ? d.items.map((a, i) => `
     <div class="app" data-i="${i}">
-      <div class="top"><input class="name" data-f="name" value="${esc(a.name)}" maxlength="40" aria-label="Appliance name"><div class="kwh">${n1(E.dailyKwh(a))}<small>kWh/day</small></div><button type="button" class="x" data-rm="${i}" aria-label="Remove ${esc(a.name)}">×</button></div>
+      <div class="top"><input class="name" data-f="name" value="${esc(appl(a.name))}" maxlength="40" aria-label="${esc(T("Appliance name"))}"><div class="kwh">${n1(E.dailyKwh(a))}<small>${T("kWh/day")}</small></div><button type="button" class="x" data-rm="${i}" aria-label="${esc(T("Remove {x}", { x: appl(a.name) }))}">×</button></div>
       <div class="ctrls">
-        <label>Qty<input type="number" data-f="qty" min="1" max="500" step="1" value="${a.qty}"></label>
-        <label>Watts<input type="number" data-f="watts" min="1" max="100000" step="1" value="${a.watts}"></label>
-        <label>Hours/day<input type="number" data-f="hours" min="0" max="24" step="0.5" value="${a.hours}"></label>
+        <label>${T("Qty")}<input type="number" data-f="qty" min="1" max="500" step="1" value="${a.qty}"></label>
+        <label>${T("Watts")}<input type="number" data-f="watts" min="1" max="100000" step="1" value="${a.watts}"></label>
+        <label>${T("Hours/day")}<input type="number" data-f="hours" min="0" max="24" step="0.5" value="${a.hours}"></label>
       </div>
-    </div>`).join("") : `<div class="empty">Add the appliances on this meter: fans, lights, fridge, AC, pump…</div>`;
+    </div>`).join("") : `<div class="empty">${T("Add the appliances on this meter: fans, lights, fridge, AC, pump…")}</div>`;
   renderEstimate();
 }
 
@@ -408,9 +419,9 @@ function renderEstimate() {
   const day = E.totalDailyKwh(list), month = E.monthlyKwh(list);
   const t = S.tariffs[d.category];
   const b = E.bill(d.category, month, { kw: +d.kw || 0 }, S.tariffs);
-  $("m-est").innerHTML = `<span class="eyebrow">Estimated usage</span><div class="big"><b style="font-size:34px">${n1(day)} kWh/day</b><span class="unit">about ${n0(month)} kWh a month</span></div>
-    <div class="row"><span>Estimated monthly bill</span><b>Tk ${n0(b.total)}</b></div>
-    ${t && !t.verified ? `<div class="hint">ⓘ ${CAT_LABEL[d.category]} rates are placeholders until checked against a real bill.</div>` : `<div class="hint">ⓘ BERC residential rates, June 2026, including 5% VAT.</div>`}`;
+  $("m-est").innerHTML = `<span class="eyebrow">${T("Estimated usage")}</span><div class="big"><b style="font-size:34px">${T("{n} kWh/day", { n: n1(day) })}</b><span class="unit">${T("about {n} kWh a month", { n: n0(month) })}</span></div>
+    <div class="row"><span>${T("Estimated monthly bill")}</span><b>${T("Tk {n}", { n: n0(b.total) })}</b></div>
+    ${t && !t.verified ? `<div class="hint">${T("ⓘ {c} rates are placeholders until checked against a real bill.", { c: catL(d.category) })}</div>` : `<div class="hint">${T("ⓘ BERC residential rates, June 2026, including 5% VAT.")}</div>`}`;
 }
 
 document.querySelectorAll("[data-billing]").forEach((b) => b.addEventListener("click", () => { S.editing.billing = b.dataset.billing; renderEditor(); }));
@@ -419,14 +430,14 @@ $("m-label").addEventListener("input", (e) => (S.editing.label = e.target.value)
 $("m-kw").addEventListener("input", (e) => { S.editing.kw = e.target.value; renderEstimate(); });
 $("m-add").addEventListener("change", (e) => {
   const v = e.target.value; if (!v) return;
-  if (v === "__custom") S.editing.items.push({ catalog_id: null, name: "My appliance", watts: 100, qty: 1, hours: 2, duty: 1, period: "any" });
+  if (v === "__custom") S.editing.items.push({ catalog_id: null, name: isBn() ? appl("My appliance") : "My appliance", watts: 100, qty: 1, hours: 2, duty: 1, period: "any" });
   else { const c = S.catalog.find((x) => x.id === v); S.editing.items.push({ catalog_id: c.id, name: c.name, watts: c.default_watts, qty: 1, hours: +c.default_hours, duty: +c.duty, period: c.period }); }
   renderEditor();
 });
 $("m-list").addEventListener("input", (e) => {
   const row = e.target.closest("[data-i]"), f = e.target.dataset.f; if (!row || !f) return;
   const a = S.editing.items[+row.dataset.i];
-  a[f] = f === "name" ? e.target.value : +e.target.value;
+  a[f] = f === "name" ? applStore(e.target.value) : +e.target.value;
   if (f !== "name") { row.querySelector(".kwh").firstChild.textContent = n1(E.dailyKwh(a)); renderEstimate(); }
 });
 $("m-list").addEventListener("click", (e) => {
@@ -436,17 +447,17 @@ $("m-list").addEventListener("click", (e) => {
 $("m-cancel").addEventListener("click", () => { renderDash(); showApp("v-dash"); });
 
 function draftProblem(d) {
-  if (!d.label.trim()) return "Give this meter a name, for example Home meter or Shop meter.";
-  if (!d.items.length) return "Add at least one appliance.";
+  if (!d.label.trim()) return T("Give this meter a name, for example Home meter or Shop meter.");
+  if (!d.items.length) return T("Add at least one appliance.");
   for (const a of d.items) {
-    if (!a.name.trim()) return "Every appliance needs a name.";
-    if (!(a.watts >= 1 && a.watts <= 100000)) return `${a.name}: watts must be between 1 and 100,000.`;
-    if (!(Number.isInteger(a.qty) && a.qty >= 1 && a.qty <= 500)) return `${a.name}: quantity must be a whole number from 1 to 500.`;
-    if (!(a.hours >= 0 && a.hours <= 24)) return `${a.name}: hours a day must be between 0 and 24.`;
+    if (!a.name.trim()) return T("Every appliance needs a name.");
+    if (!(a.watts >= 1 && a.watts <= 100000)) return T("{x}: watts must be between 1 and 100,000.", { x: appl(a.name) });
+    if (!(Number.isInteger(a.qty) && a.qty >= 1 && a.qty <= 500)) return T("{x}: quantity must be a whole number from 1 to 500.", { x: appl(a.name) });
+    if (!(a.hours >= 0 && a.hours <= 24)) return T("{x}: hours a day must be between 0 and 24.", { x: appl(a.name) });
   }
   const kw = d.kw === "" ? 0 : +d.kw;
-  if (!(kw >= 0 && kw < 10000)) return "Sanctioned load must be 0 or more.";
-  if (d.billing === "prepaid" && !d.id && $("m-balance").value !== "" && !(+$("m-balance").value >= 0)) return "Balance must be 0 or more.";
+  if (!(kw >= 0 && kw < 10000)) return T("Sanctioned load must be 0 or more.");
+  if (d.billing === "prepaid" && !d.id && $("m-balance").value !== "" && !(+$("m-balance").value >= 0)) return T("Balance must be 0 or more.");
   return null;
 }
 
@@ -473,16 +484,16 @@ $("f-meter").addEventListener("submit", async (e) => {
     const { error: aErr } = await sb.from("meter_appliances").insert(items); if (aErr) throw aErr;
     await loadAll(); renderDash(); showApp("v-dash");
     if (!S.weather) loadWeather();
-  } catch (x) { err.textContent = "Could not save. Check your connection and try again."; console.error(x); }
+  } catch (x) { err.textContent = T("Could not save. Check your connection and try again."); console.error(x); }
   finally { $("m-save").disabled = false; }
 });
 
 $("m-delete").addEventListener("click", async () => {
   const d = S.editing; if (!d.id) return;
-  if ($("m-delete").dataset.sure !== "1") { $("m-delete").dataset.sure = "1"; $("m-delete").textContent = "Tap again to delete this meter and its history"; return; }
-  $("m-delete").dataset.sure = ""; $("m-delete").textContent = "Delete this meter";
+  if ($("m-delete").dataset.sure !== "1") { $("m-delete").dataset.sure = "1"; $("m-delete").textContent = T("Tap again to delete this meter and its history"); return; }
+  $("m-delete").dataset.sure = ""; $("m-delete").textContent = T("Delete this meter");
   const { error } = await sb.from("meters").delete().eq("id", d.id);
-  if (error) return ($("m-err").textContent = "Could not delete the meter.");
+  if (error) return ($("m-err").textContent = T("Could not delete the meter."));
   await loadAll();
   if (S.meters.length) { renderDash(); showApp("v-dash"); } else openEditor(null);
 });
@@ -495,9 +506,14 @@ const R = { blob: null, ocr: null, warned: "" };
 function openRead(meterId) {
   if (!S.meters.length) return openEditor(null);
   const sel = $("r-meter");
-  sel.innerHTML = S.meters.map((m) => `<option value="${m.id}">${esc(m.label)} · ${m.billing}</option>`).join("");
+  readOptions();
   if (meterId) sel.value = meterId;
   resetRead(); showApp("v-read");
+}
+function readOptions() {
+  const sel = $("r-meter"), cur = sel.value;
+  sel.innerHTML = S.meters.map((m) => `<option value="${m.id}">${esc(m.label)} · ${esc(T(m.billing))}</option>`).join("");
+  if (cur && S.meters.some((m) => m.id === cur)) sel.value = cur;
 }
 function resetRead() {
   R.blob = null; R.ocr = null; R.warned = "";
@@ -510,17 +526,17 @@ function renderReadMeter() {
   const m = curMeter(); if (!m) return;
   $("r-bal-wrap").hidden = m.billing !== "prepaid";
   const x = meterMath(m);
-  $("r-last").textContent = x.lastKwh ? `Last reading: ${n1(x.lastKwh.kwh)} kWh on ${fmtDate(isoLocal(x.lastKwh.at))}.` : "This is the first reading for this meter.";
-  const rows = x.readings.slice(0, 6).map((r) => `<div><span>${fmtDate(isoLocal(r.at))} · ${r.source === "photo" ? "📷 photo" : "✍️ typed"}</span><b>${[r.kwh != null ? `${n1(r.kwh)} kWh` : "", r.balance != null ? `Tk ${n0(r.balance)}` : ""].filter(Boolean).join(" · ")}<button type="button" class="x" data-del-reading="${r.id}" aria-label="Remove this reading">×</button></b></div>`).join("");
-  $("r-history").innerHTML = `<h2>Recent readings</h2>${rows ? `<div class="hist">${rows}</div>` : `<div class="empty">No readings yet for ${esc(m.label)}.</div>`}
-    ${x.usage.perDay != null ? `<p class="hint">Real use from readings: <b>${n1(x.usage.perDay)} kWh a day</b> over ${x.usage.spanDays} days.</p>` : ""}
-    ${x.usage.dropped ? `<div class="note red">⚠️ <span>A reading is lower than an earlier one, so daily use can't be worked out. Remove the wrong reading with ×. If the meter was replaced, remove the old readings.</span></div>` : ""}`;
+  $("r-last").textContent = x.lastKwh ? T("Last reading: {k} kWh on {d}.", { k: n1(x.lastKwh.kwh), d: fmtDate(isoLocal(x.lastKwh.at)) }) : T("This is the first reading for this meter.");
+  const rows = x.readings.slice(0, 6).map((r) => `<div><span>${fmtDate(isoLocal(r.at))} · ${T(r.source === "photo" ? "📷 photo" : "✍️ typed")}</span><b>${[r.kwh != null ? T("{n} kWh", { n: n1(r.kwh) }) : "", r.balance != null ? T("Tk {n}", { n: n0(r.balance) }) : ""].filter(Boolean).join(" · ")}<button type="button" class="x" data-del-reading="${r.id}" aria-label="${esc(T("Remove this reading"))}">×</button></b></div>`).join("");
+  $("r-history").innerHTML = `<h2>${T("Recent readings")}</h2>${rows ? `<div class="hist">${rows}</div>` : `<div class="empty">${T("No readings yet for {m}.", { m: esc(m.label) })}</div>`}
+    ${x.usage.perDay != null ? `<p class="hint">${T("Real use from readings: {k} over {d} days.", { k: `<b>${T("{n} kWh a day", { n: n1(x.usage.perDay) })}</b>`, d: n1(x.usage.spanDays) })}</p>` : ""}
+    ${x.usage.dropped ? `<div class="note red">⚠️ <span>${T("A reading is lower than an earlier one, so daily use can't be worked out. Remove the wrong reading with ×. If the meter was replaced, remove the old readings.")}</span></div>` : ""}`;
 }
 $("r-history").addEventListener("click", async (e) => {
   const b = e.target.closest("[data-del-reading]"); if (!b) return;
-  if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Remove?"; return; }
+  if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = T("Remove?"); return; }
   const { error } = await sb.from("readings").delete().eq("id", b.dataset.delReading);
-  if (error) { $("r-ferr").textContent = "Could not remove the reading."; return; }
+  if (error) { $("r-ferr").textContent = T("Could not remove the reading."); return; }
   await loadAll(); renderReadMeter();
 });
 $("r-meter").addEventListener("change", () => { R.warned = ""; $("r-ferr").textContent = ""; renderReadMeter(); });
@@ -541,22 +557,22 @@ async function onPick(input) {
   const f = input.files[0]; if (!f) return;
   $("r-err").textContent = ""; $("f-reading").hidden = true;
   try { R.blob = await prepare(f); $("r-prev").hidden = false; $("r-ph").hidden = true; $("r-read").disabled = false; }
-  catch { R.blob = null; $("r-err").textContent = "This phone could not open that image. Use a JPG or PNG (on iPhone: Settings → Camera → Formats → Most Compatible)."; }
+  catch { R.blob = null; $("r-err").textContent = T("This phone could not open that image. Use a JPG or PNG (on iPhone: Settings → Camera → Formats → Most Compatible)."); }
 }
 $("r-cam").addEventListener("change", (e) => onPick(e.target));
 $("r-gal").addEventListener("change", (e) => onPick(e.target));
 
 $("r-read").addEventListener("click", async () => {
   if (!R.blob) return;
-  const btn = $("r-read"); btn.disabled = true; btn.textContent = "Reading…"; $("r-err").textContent = "";
+  const btn = $("r-read"); btn.disabled = true; R.busy = true; btn.textContent = T("Reading…"); $("r-err").textContent = "";
   try {
     const fd = new FormData(); fd.append("photo", R.blob, "meter.jpg");
     const r = await fetch(OCR_URL, { method: "POST", headers: { apikey: SUPABASE_KEY }, body: fd });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error || `Could not read the photo (HTTP ${r.status}).`);
+    if (!r.ok) throw new Error(j.error ? T(j.error) : T("Could not read the photo (HTTP {s}).", { s: r.status }));
     R.ocr = j; showReading(j);
   } catch (x) { $("r-err").textContent = x.message; }
-  finally { btn.disabled = false; btn.textContent = "Read the meter →"; }
+  finally { btn.disabled = false; R.busy = false; btn.textContent = T("Read the meter →"); }
 });
 $("r-manual").addEventListener("click", () => { R.ocr = null; showReading(null); });
 
@@ -565,9 +581,9 @@ function showReading(j) {
   $("r-kwh").value = j?.kwh_cumulative ?? ""; $("r-bal").value = j?.balance_tk ?? "";
   if (j) {
     const pct = Math.round(j.confidence * 100);
-    $("r-conf").innerHTML = `<span class="pill ${pct >= 85 ? "green" : pct >= 60 ? "amber" : "red"}">${pct}% confident</span>`;
-    $("r-notes").textContent = (j.needs_confirmation ? "Please check the digits against your meter. " : "") + (j.notes ?? "");
-  } else { $("r-conf").innerHTML = `<span class="pill gray">Typed</span>`; $("r-notes").textContent = "Type the numbers shown on your meter's display."; }
+    $("r-conf").innerHTML = `<span class="pill ${pct >= 85 ? "green" : pct >= 60 ? "amber" : "red"}">${T("{p}% confident", { p: digits(pct) })}</span>`;
+    $("r-notes").textContent = (j.needs_confirmation ? T("Please check the digits against your meter. ") : "") + (j.notes ?? "");
+  } else { $("r-conf").innerHTML = `<span class="pill gray">${T("Typed")}</span>`; $("r-notes").textContent = T("Type the numbers shown on your meter's display."); }
   $("f-reading").hidden = false; renderReadMeter();
   $("f-reading").scrollIntoView({ behavior: "smooth", block: "start" });
 }
@@ -577,20 +593,20 @@ $("f-reading").addEventListener("submit", async (e) => {
   const m = curMeter(), err = $("r-ferr"); err.textContent = "";
   const kwh = $("r-kwh").value === "" ? null : +$("r-kwh").value;
   const bal = m.billing === "prepaid" && $("r-bal").value !== "" ? +$("r-bal").value : null;
-  if (kwh == null && bal == null) return (err.textContent = "Enter the kWh register" + (m.billing === "prepaid" ? " or the balance." : "."));
-  if (kwh != null && !(kwh >= 0 && kwh < 1e7)) return (err.textContent = "The kWh reading looks wrong.");
-  if (bal != null && !(bal >= 0 && bal < 1e6)) return (err.textContent = "The balance looks wrong.");
+  if (kwh == null && bal == null) return (err.textContent = T(m.billing === "prepaid" ? "Enter the kWh register or the balance." : "Enter the kWh register."));
+  if (kwh != null && !(kwh >= 0 && kwh < 1e7)) return (err.textContent = T("The kWh reading looks wrong."));
+  if (bal != null && !(bal >= 0 && bal < 1e6)) return (err.textContent = T("The balance looks wrong."));
   const x = meterMath(m), last = x.lastKwh;
   if (kwh != null && last) {
     const days = Math.max(0.05, (Date.now() - last.at) / 864e5), rate = (kwh - last.kwh) / days;
-    const warn = kwh < last.kwh ? `This is lower than your last reading (${n1(last.kwh)} kWh). Check the digits.` : rate > 300 ? `That would be ${n0(rate)} kWh a day since the last reading. Check the digits.` : "";
-    if (warn && R.warned !== warn) { R.warned = warn; return (err.textContent = warn + " Tap Save again if it is right."); }
+    const warn = kwh < last.kwh ? T("This is lower than your last reading ({k} kWh). Check the digits.", { k: n1(last.kwh) }) : rate > 300 ? T("That would be {n} kWh a day since the last reading. Check the digits.", { n: n0(rate) }) : "";
+    if (warn && R.warned !== warn) { R.warned = warn; return (err.textContent = warn + T(" Tap Save again if it is right.")); }
   }
   const same = R.ocr && (kwh ?? null) === (R.ocr.kwh_cumulative ?? null) && (bal ?? null) === (m.billing === "prepaid" ? (R.ocr.balance_tk ?? null) : null);
   $("r-save").disabled = true;
   const { error } = await sb.from("readings").insert({ meter_id: m.id, kwh, balance_tk: bal, source: same ? "photo" : "manual" });
   $("r-save").disabled = false;
-  if (error) return (err.textContent = "Could not save the reading. Try again.");
+  if (error) return (err.textContent = T("Could not save the reading. Try again."));
   await loadAll(); renderDash(); showApp("v-dash");
 });
 
@@ -600,14 +616,14 @@ function openSolar() {
   const sel = $("sol-meter"), prev = sel.value;
   sel.innerHTML = S.meters.map((m) => `<option value="${m.id}">${esc(m.label)}</option>`).join("");
   if (prev && S.meters.some((m) => m.id === prev)) sel.value = prev;
-  renderSolar(); showApp("v-solar");
+  renderSolar(); if ($("v-solar").hidden) showApp("v-solar");
 }
 $("sol-meter").addEventListener("change", () => renderSolar());
 
 function renderSolar() {
   const m = S.meters.find((x) => x.id === $("sol-meter").value), x = meterMath(m), A = S.solar;
-  if (!A || !x.list.length) { $("sol-body").innerHTML = `<div class="card"><p class="hint">${A ? "Add appliances to this meter first." : "Solar assumptions are not loaded."}</p></div>`; return; }
-  const monthKwh = x.actual ? x.actual.projected : x.month, basis = x.actual ? "your meter readings" : "your appliance list";
+  if (!A || !x.list.length) { $("sol-body").innerHTML = `<div class="card"><p class="hint">${T(A ? "Add appliances to this meter first." : "Solar assumptions are not loaded.")}</p></div>`; return; }
+  const monthKwh = x.actual ? x.actual.projected : x.month, basis = T(x.actual ? "your meter readings" : "your appliance list");
   const share = E.daytimeShare(x.list) ?? +A.daytime_share;
   const p = E.solarPlan(monthKwh, m.category, { sunHours: +A.sun_hours, performanceRatio: +A.performance_ratio, costPerKw: +A.cost_per_kw, daytimeShare: share, exportCredit: +A.export_credit }, S.tariffs);
   const today = S.weather?.days?.[0];
@@ -615,49 +631,49 @@ function renderSolar() {
   const years = [...Array(10)].map((_, i) => p.monthlyTkSaved * 12 * (i + 1));
   const maxY = Math.max(...years, p.installCost) || 1;
   const fits = x.list.map((a) => ({ name: a.name, day: a.period === "day" || a.period === "any" || a.period === "always" }));
-  const pill = (f) => `<span class="pill ${f.day ? "green" : "amber"}">${f.day ? "☀️" : "🔋"} ${esc(f.name)}${f.day ? "" : " (needs a battery)"}</span>`;
+  const pill = (f) => `<span class="pill ${f.day ? "green" : "amber"}">${f.day ? "☀️" : "🔋"} ${f.day ? esc(appl(f.name)) : esc(T("{x} (needs a battery)", { x: appl(f.name) }))}</span>`;
   $("sol-body").innerHTML = `
     <div class="col">
       <div class="card sol-hero">
-        <span class="eyebrow" style="text-transform:none;letter-spacing:.02em">A ${p.kw} kW rooftop system could cover</span>
-        <div class="big"><b>${p.coverage}%</b><span class="unit">of ${esc(m.label)}'s electricity use<br>(${n0(p.usedMonthKwh)} of ${n0(monthKwh)} kWh a month)</span></div>
+        <span class="eyebrow" style="text-transform:none;letter-spacing:.02em">${T("A {k} kW rooftop system could cover", { k: n1(p.kw) })}</span>
+        <div class="big"><b>${digits(p.coverage)}%</b><span class="unit">${T("of {m}'s electricity use", { m: esc(m.label) })}<br>${T("({a} of {b} kWh a month)", { a: n0(p.usedMonthKwh), b: n0(monthKwh) })}</span></div>
         <div class="metrics">
-          <div class="stat"><b>${p.kw} kW</b><span>system size</span></div>
-          <div class="stat"><b>Tk ${n0(p.monthlyTkSaved)}</b><span>saved a month</span></div>
-          <div class="stat"><b>${p.paybackYears == null ? "—" : `${p.paybackYears} yrs`}</b><span>payback</span></div>
-          <div class="stat"><b>Tk ${n0(p.installCost)}</b><span>installation (est.)</span></div>
+          <div class="stat"><b>${T("{k} kW", { k: n1(p.kw) })}</b><span>${T("system size")}</span></div>
+          <div class="stat"><b>${T("Tk {n}", { n: n0(p.monthlyTkSaved) })}</b><span>${T("saved a month")}</span></div>
+          <div class="stat"><b>${p.paybackYears == null ? "—" : T("{y} yrs", { y: n1(p.paybackYears) })}</b><span>${T("payback")}</span></div>
+          <div class="stat"><b>${T("Tk {n}", { n: n0(p.installCost) })}</b><span>${T("installation (est.)")}</span></div>
         </div>
         <div class="cmp">
-          <div><b>Grid only</b><span>Monthly bill</span><b>Tk ${n0(p.billBefore)}</b></div>
-          <div class="on"><b style="color:var(--green)">☀️ Grid + solar</b><span>Monthly bill</span><b>Tk ${n0(p.billAfter)}</b></div>
+          <div><b>${T("Grid only")}</b><span>${T("Monthly bill")}</span><b>${T("Tk {n}", { n: n0(p.billBefore) })}</b></div>
+          <div class="on"><b style="color:var(--green)">${T("☀️ Grid + solar")}</b><span>${T("Monthly bill")}</span><b>${T("Tk {n}", { n: n0(p.billAfter) })}</b></div>
         </div>
-        <p class="hint">Sized to your daytime use (${Math.round(share * 100)}% of your kWh, from when your appliances run). Based on ${basis}.</p>
+        <p class="hint">${T("Sized to your daytime use ({s}% of your kWh, from when your appliances run). Based on {b}.", { s: digits(Math.round(share * 100)), b: basis })}</p>
       </div>
       <div class="card">
-        <div class="row"><h2>Savings over 10 years</h2><span class="pill green">Paid back from year ${p.paybackYears == null ? "—" : Math.ceil(p.paybackYears)}</span></div>
-        <div class="years">${years.map((v) => `<div class="${v >= p.installCost ? "paid" : ""}" style="height:${(v / maxY) * 100}%" title="Tk ${n0(v)}"></div>`).join("")}</div>
-        <div class="yl">${years.map((_, i) => `<span>Y${i + 1}</span>`).join("")}</div>
-        <p class="hint">Total saved after 10 years: Tk ${n0(years[9])}, against about Tk ${n0(p.installCost)} to install. At today's tariff; panel wear and price changes are not included.</p>
+        <div class="row"><h2>${T("Savings over 10 years")}</h2><span class="pill green">${T("Paid back from year {y}", { y: p.paybackYears == null ? "—" : digits(Math.ceil(p.paybackYears)) })}</span></div>
+        <div class="years">${years.map((v) => `<div class="${v >= p.installCost ? "paid" : ""}" style="height:${(v / maxY) * 100}%" title="${esc(T("Tk {n}", { n: n0(v) }))}"></div>`).join("")}</div>
+        <div class="yl">${years.map((_, i) => `<span>${T("Y{n}", { n: digits(i + 1) })}</span>`).join("")}</div>
+        <p class="hint">${T("Total saved after 10 years: Tk {a}, against about Tk {b} to install. At today's tariff; panel wear and price changes are not included.", { a: n0(years[9]), b: n0(p.installCost) })}</p>
       </div>
     </div>
     <div class="col">
       <div class="card">
-        <h2>What solar can take over</h2>
+        <h2>${T("What solar can take over")}</h2>
         <div class="pills">${fits.map(pill).join("")}</div>
-        <p class="hint">Daytime loads match solar output. Evening loads need a battery or the grid.</p>
-        ${sunToday != null ? `<div class="note amber">☀️ <span>Today in ${esc(S.weather.place)}: about ${n1(sunToday)} hours of full sun (Open-Meteo). The plan uses the yearly average of ${n1(+A.sun_hours)}.</span></div>` : ""}
-        <div class="note blue">🔌 <span>Battery-backed systems can sell surplus to the grid at Tk 10.50 per unit under the September 2026 scheme. This plan does not count that income.</span></div>
+        <p class="hint">${T("Daytime loads match solar output. Evening loads need a battery or the grid.")}</p>
+        ${sunToday != null ? `<div class="note amber">☀️ <span>${T("Today in {p}: about {h} hours of full sun (Open-Meteo). The plan uses the yearly average of {a}.", { p: esc(place(S.weather.place)), h: n1(sunToday), a: n1(+A.sun_hours) })}</span></div>` : ""}
+        <div class="note blue">🔌 <span>${T("Battery-backed systems can sell surplus to the grid at Tk 10.50 per unit under the September 2026 scheme. This plan does not count that income.")}</span></div>
       </div>
       <div class="card">
-        <h2>Assumptions</h2>
+        <h2>${T("Assumptions")}</h2>
         <div class="mini">
-          <div><span>Full-sun hours a day</span><b>${n1(+A.sun_hours)}</b></div>
-          <div><span>System performance</span><b>${Math.round(+A.performance_ratio * 100)}%</b></div>
-          <div><span>Cost per kW</span><b>Tk ${n0(+A.cost_per_kw)}${A.verified ? "" : " ⚠️"}</b></div>
-          <div><span>Daytime share of use</span><b>${Math.round(share * 100)}%</b></div>
+          <div><span>${T("Full-sun hours a day")}</span><b>${n1(+A.sun_hours)}</b></div>
+          <div><span>${T("System performance")}</span><b>${digits(Math.round(+A.performance_ratio * 100))}%</b></div>
+          <div><span>${T("Cost per kW")}</span><b>${T("Tk {n}", { n: n0(+A.cost_per_kw) })}${A.verified ? "" : " ⚠️"}</b></div>
+          <div><span>${T("Daytime share of use")}</span><b>${digits(Math.round(share * 100))}%</b></div>
         </div>
-        ${A.verified ? "" : `<div class="note amber">⚠️ <span>The cost per kW is not verified for small home systems. Get an installer quote before deciding.</span></div>`}
-        <p class="src">Sources: ${esc(A.source)}</p>
+        ${A.verified ? "" : `<div class="note amber">⚠️ <span>${T("The cost per kW is not verified for small home systems. Get an installer quote before deciding.")}</span></div>`}
+        <p class="src">${T("Sources:")} ${esc(A.source)}</p>
       </div>
     </div>`;
 }
@@ -665,8 +681,11 @@ function renderSolar() {
 // ---------------------------------------------------------------- energy agent
 const AG = { msgs: [], busy: false };
 const TOOL_LABEL = { get_overview: "your meters", saving_ideas: "saving ideas", estimate_bill: "bill", what_if: "what-if", solar_plan: "solar plan", weather: "weather", tonight_challenge: "tonight's challenge", search_knowledge: "knowledge base" };
-const SUGGEST = ["Will my bill cross the next slab?", "What if I run the AC 1 hour less?", "Is solar worth it for my home?", "What should I do tonight?", "আমার বিল কীভাবে কমাবো?"];
-// Small, safe formatter: escape first, then **bold**, "- " lists and line breaks.
+const SUGGEST = {
+  en: ["Will my bill cross the next slab?", "What if I run the AC 1 hour less?", "Is solar worth it for my home?", "What should I do tonight?", "আমার বিল কীভাবে কমাবো?"],
+  bn: ["আমার বিল কি পরের স্ল্যাব পার হবে?", "এসি দিনে ১ ঘণ্টা কম চালালে কত বাঁচবে?", "আমার বাসায় সোলার কি লাভজনক?", "আজ রাতে কী করব?", "How can I cut my bill?"],
+};
+// Small, safe formatter: escape first, then **bold**, "- " lists, tables and line breaks.
 function fmt(t) {
   const lines = esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").split(/\n/);
   let html = "", inList = false, table = null;
@@ -686,18 +705,24 @@ function fmt(t) {
   closeTable();
   return html + (inList ? "</ul>" : "");
 }
+const greeting = () => T("Hi {n}! I can check your bill, slab, prepaid balance, solar and tonight's challenge, using your own meters. What would you like to know?", { n: esc(S.profile?.display_name?.split(" ")[0] ?? "") });
+function speakBtn(i) {
+  if (!TTS) return "";
+  return `<button type="button" class="speak" data-speak="${i}">${T(V.speaking === i ? "⏹ Stop" : "🔊 Listen")}</button>`;
+}
 function renderAgent() {
   const log = $("ag-log");
-  log.innerHTML = AG.msgs.length ? AG.msgs.map((m) => m.role === "user" ? `<div class="msg u">${esc(m.content)}</div>`
-    : `<div class="msg a">${m.tools?.length ? `<div class="chips2">${[...new Set(m.tools.map((t) => TOOL_LABEL[t.name] ?? t.name))].map((l) => `<span>⚡ ${esc(l)}</span>`).join("")}</div>` : ""}${fmt(m.content)}${m.sources?.length ? `<div class="src hint">Sources: ${m.sources.map((s) => esc(s.title)).join("; ")}</div>` : ""}</div>`).join("")
-    : `<div class="msg a">Hi ${esc(S.profile?.display_name?.split(" ")[0] ?? "")}! I can check your bill, slab, prepaid balance, solar and tonight's challenge, using your own meters. What would you like to know?</div>`;
-  if (AG.busy) log.innerHTML += `<div class="msg a think">Thinking…</div>`;
+  log.innerHTML = AG.msgs.length ? AG.msgs.map((m, i) => m.role === "user" ? `<div class="msg u">${esc(m.content)}</div>`
+    : `<div class="msg a">${m.tools?.length ? `<div class="chips2">${[...new Set(m.tools.map((t) => TOOL_LABEL[t.name] ?? t.name))].map((l) => `<span>⚡ ${esc(T(l))}</span>`).join("")}</div>` : ""}${fmt(m.content)}${m.sources?.length ? `<div class="src hint">${T("Sources:")} ${m.sources.map((s) => esc(s.title)).join("; ")}</div>` : ""}${speakBtn(i)}</div>`).join("")
+    : `<div class="msg a">${greeting()}${speakBtn(-1)}</div>`;
+  if (AG.busy) log.innerHTML += `<div class="msg a think">${T("Thinking…")}</div>`;
   log.scrollTop = log.scrollHeight;
-  $("ag-sugg").innerHTML = AG.msgs.length > 2 ? "" : SUGGEST.map((q) => `<button type="button" data-q="${esc(q)}">${esc(q)}</button>`).join("");
+  $("ag-sugg").innerHTML = AG.msgs.length > 2 ? "" : SUGGEST[lang].map((q) => `<button type="button" data-q="${esc(q)}">${esc(q)}</button>`).join("");
 }
-function openAgent() { renderAgent(); showApp("v-agent"); $("ag-q").focus(); }
-async function ask(q) {
+function openAgent() { renderAgent(); voiceUI(); showApp("v-agent"); $("ag-q").focus(); }
+async function ask(q, opts = {}) {
   q = q.trim(); if (!q || AG.busy) return;
+  stopSpeaking();
   AG.msgs.push({ role: "user", content: q }); AG.busy = true; $("ag-send").disabled = true; renderAgent();
   try {
     const { data: { session } } = await sb.auth.getSession();
@@ -705,13 +730,158 @@ async function ask(q) {
       headers: { "content-type": "application/json", apikey: SUPABASE_KEY, authorization: `Bearer ${session.access_token}` },
       body: JSON.stringify({ messages: AG.msgs.map((m) => ({ role: m.role, content: m.content })).slice(-12) }) });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error || "The agent could not answer. Try again.");
+    if (!r.ok) throw new Error(T(j.error || "The agent could not answer. Try again."));
     AG.msgs.push({ role: "assistant", content: j.answer, tools: j.tools, sources: j.sources, model: j.model });
   } catch (x) { AG.msgs.push({ role: "assistant", content: `⚠️ ${x.message}` }); }
-  finally { AG.busy = false; $("ag-send").disabled = false; renderAgent(); }
+  finally {
+    AG.busy = false; $("ag-send").disabled = false; renderAgent();
+    // Speak the answer when the question was spoken, or when "Read answers aloud" is on.
+    const last = AG.msgs.length - 1;
+    if ((opts.voice || V.autoread) && AG.msgs[last]?.role === "assistant" && !$("v-agent").hidden) speak(last);
+  }
 }
 $("f-agent").addEventListener("submit", (e) => { e.preventDefault(); const q = $("ag-q").value; $("ag-q").value = ""; ask(q); });
 $("ag-sugg").addEventListener("click", (e) => { const b = e.target.closest("[data-q]"); if (b) ask(b.dataset.q); });
+$("ag-log").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-speak]"); if (!b) return;
+  const i = +b.dataset.speak;
+  if (V.speaking === i) stopSpeaking(); else speak(i);
+});
+
+// ---------------------------------------------------------------- voice (browser speech: Web Speech API)
+// Input: SpeechRecognition (Chrome, Edge, Safari). Output: speechSynthesis (all modern browsers; Bangla needs a Bangla voice on the device).
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const TTS = "speechSynthesis" in window ? window.speechSynthesis : null;
+const V = { rec: null, listening: false, err: null, speaking: null, autoread: false, vlang: null };
+try { V.autoread = localStorage.getItem("bb-autoread") === "1"; V.vlang = localStorage.getItem("bb-vlang"); } catch { /* storage blocked */ }
+const vLang = () => V.vlang || (isBn() ? "bn-BD" : "en-US");
+const VERR = {
+  "not-allowed": "Microphone access is blocked. Allow it from the lock icon in the address bar.",
+  "service-not-allowed": "Microphone access is blocked. Allow it from the lock icon in the address bar.",
+  "no-speech": "Didn't hear anything. Tap the mic and speak.",
+  "audio-capture": "Didn't hear anything. Tap the mic and speak.",
+  network: "Voice input needs the internet.",
+  "language-not-supported": "This browser can't listen in this language. Try Chrome.",
+};
+const vStatus = (t) => ($("ag-vstatus").textContent = t || "");
+
+function voiceUI() {
+  const mic = $("ag-mic");
+  mic.classList.toggle("on", V.listening);
+  mic.disabled = !SR;
+  const micLabel = T(!SR ? "Voice input works in Chrome, Edge and Safari. Type your question here." : V.listening ? "Stop listening" : "Speak your question");
+  mic.title = micLabel; mic.setAttribute("aria-label", micLabel);
+  mic.textContent = V.listening ? "⏹" : "🎤";
+  $("ag-vlang").value = vLang();
+  $("ag-auto").checked = V.autoread;
+  $("ag-auto").disabled = !TTS;
+  // A note when Bangla answers can't be spoken on this device.
+  let note = "";
+  if (!TTS) note = T("This browser can't read answers aloud.");
+  else if (vLang().startsWith("bn") && TTS.getVoices().length && !pickVoice("bn")) note = T("This device has no Bangla voice, so Bangla answers may not be read aloud. On Android, install Google Text-to-speech; on Windows, add the Bangla speech pack.");
+  $("ag-vnote").textContent = note;
+}
+function stopListening() { if (V.listening) { try { V.rec?.abort(); } catch { /* already stopped */ } } }
+function listen() {
+  if (!SR) return vStatus(T("Voice input works in Chrome, Edge and Safari. Type your question here."));
+  if (V.listening) { V.rec?.stop(); return; }
+  stopSpeaking();
+  const rec = new SR(); V.rec = rec; V.err = null;
+  rec.lang = vLang(); rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+  let finalText = "";
+  rec.onstart = () => { V.listening = true; voiceUI(); vStatus(T("Listening… speak now")); };
+  rec.onresult = (e) => {
+    let interim = "";
+    for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript; }
+    $("ag-q").value = (finalText + " " + interim).trim();
+  };
+  rec.onerror = (e) => { if (e.error !== "aborted") { V.err = e.error; vStatus(T(VERR[e.error] ?? "Voice input stopped. Try again.")); } };
+  rec.onend = () => {
+    V.listening = false; voiceUI();
+    if (!V.err) vStatus("");
+    const q = finalText.trim();
+    if (q && !V.err) { $("ag-q").value = ""; ask(q, { voice: true }); }
+  };
+  try { rec.start(); } catch { vStatus(T("Voice input stopped. Try again.")); }
+}
+function pickVoice(prefix) {
+  const vs = TTS?.getVoices() ?? [];
+  const mine = vs.filter((v) => v.lang?.toLowerCase().replace("_", "-").startsWith(prefix));
+  return mine.find((v) => /BD/i.test(v.lang)) ?? mine.find((v) => /google/i.test(v.name)) ?? mine[0] ?? null;
+}
+// Turns an answer into speakable sentences: tables become rows, symbols become words.
+function speakable(text, bn) {
+  let t = text.split("\n").filter((l) => !/^\s*\|[\s:|-]+\|\s*$/.test(l))
+    .map((l) => (/^\s*\|.*\|\s*$/.test(l) ? l.replace(/^\s*\||\|\s*$/g, "").split("|").map((c) => c.trim()).join(", ") + "." : l)).join("\n");
+  t = t.replace(/\*\*|__|`|#+\s/g, "").replace(/^\s*(?:[-•*]|\d+[.)])\s+/gm, "")
+    .replace(/(?:Tk|৳)\s?([0-9০-৯][0-9০-৯,.]*)/g, bn ? "$1 টাকা" : "$1 taka")
+    .replace(/kWh/g, bn ? "ইউনিট" : "units").replace(/°\s?C|°সে/g, bn ? " ডিগ্রি সেলসিয়াস" : " degrees")
+    .replace(/→/g, bn ? " থেকে " : " to ").replace(/\s\/\s?|\/(?=\S)/g, bn ? " প্রতি " : " per ").replace(/[~≈]/g, "")
+    .replace(/\p{Extended_Pictographic}|️/gu, "");
+  const parts = [];
+  for (const s of t.split(/(?<=[।.!?])\s+|\n+/)) {
+    const x = s.trim(); if (!x) continue;
+    if (parts.length && (parts[parts.length - 1] + " " + x).length < 180) parts[parts.length - 1] += " " + x; else parts.push(x);
+  }
+  return parts;
+}
+function speak(i) {
+  if (!TTS) return vStatus(T("This browser can't read answers aloud."));
+  stopSpeaking();
+  const text = i === -1 ? $("ag-log").querySelector(".msg.a")?.innerText.replace(/🔊.*$/s, "") ?? "" : AG.msgs[i]?.content ?? "";
+  const bn = /[ঀ-৿]/.test(text), voice = pickVoice(bn ? "bn" : "en");
+  const parts = speakable(text, bn); if (!parts.length) return;
+  V.speaking = i; renderAgent();
+  parts.forEach((p, k) => {
+    const u = new SpeechSynthesisUtterance(p);
+    u.lang = bn ? "bn-BD" : "en-US"; if (voice) u.voice = voice; u.rate = bn ? 0.95 : 1;
+    if (k === parts.length - 1) u.onend = u.onerror = () => { if (V.speaking === i) { V.speaking = null; renderAgent(); } };
+    TTS.speak(u);
+  });
+}
+function stopSpeaking() {
+  if (!TTS) return;
+  const was = V.speaking; V.speaking = null; TTS.cancel();
+  if (was != null && !$("v-agent").hidden) renderAgent();
+}
+$("ag-mic").addEventListener("click", listen);
+$("ag-auto").addEventListener("change", (e) => { V.autoread = e.target.checked; try { localStorage.setItem("bb-autoread", V.autoread ? "1" : "0"); } catch { /* */ } if (!V.autoread) stopSpeaking(); });
+$("ag-vlang").addEventListener("change", (e) => { V.vlang = e.target.value; try { localStorage.setItem("bb-vlang", V.vlang); } catch { /* */ } voiceUI(); });
+TTS?.addEventListener?.("voiceschanged", () => { if (!$("v-agent").hidden) voiceUI(); });
+
+// ---------------------------------------------------------------- language and theme (top-right on every page)
+function renderPrefs() {
+  const dark = document.documentElement.dataset.theme === "dark";
+  document.querySelectorAll(".prefs").forEach((el) => {
+    el.innerHTML = `<div class="langsw" role="group" aria-label="${esc(T("Language"))}"><button type="button" data-lang="en" class="${isBn() ? "" : "on"}" aria-pressed="${!isBn()}">EN</button><button type="button" data-lang="bn" lang="bn" class="${isBn() ? "on" : ""}" aria-pressed="${isBn()}">বাংলা</button></div>`
+      + `<button type="button" class="themesw" data-theme-toggle aria-label="${esc(T(dark ? "Switch to light theme" : "Switch to dark theme"))}" title="${esc(T(dark ? "Switch to light theme" : "Switch to dark theme"))}">${dark ? "☀️" : "🌙"}</button>`;
+  });
+}
+function switchLang(l) {
+  if (l === lang) return;
+  setLang(l); stopSpeaking(); stopListening();
+  applyStatic(); buildDistricts(); updateEyes(); renderPrefs();
+  document.querySelectorAll(".err,.ok").forEach((e) => (e.textContent = "")); $("status").textContent = "";
+  if (!R.busy) $("r-read").textContent = T("Read the meter →");
+  $("m-delete").dataset.sure = ""; $("m-delete").textContent = T("Delete this meter");
+  if ($("app").hidden || !S.profile) return;
+  const v = APP_VIEWS.find((x) => !$(x).hidden);
+  renderDash();
+  if (v === "v-meter") { editorTitle(); renderEditor(); }
+  else if (v === "v-read") { readOptions(); renderReadMeter(); }
+  else if (v === "v-solar") openSolar();
+  else if (v === "v-agent") { renderAgent(); voiceUI(); }
+}
+function switchTheme() {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem("bb-theme", next); } catch { /* the choice lasts for this visit */ }
+  renderPrefs();
+}
+document.addEventListener("click", (e) => {
+  const l = e.target.closest("[data-lang]"); if (l) return switchLang(l.dataset.lang);
+  if (e.target.closest("[data-theme-toggle]")) switchTheme();
+});
 
 // ---------------------------------------------------------------- router
 async function route() {
@@ -724,4 +894,5 @@ async function route() {
   loadWeather();
 }
 
+buildDistricts(); updateEyes(); renderPrefs(); applyStatic(); $("r-read").textContent = T("Read the meter →");
 route().catch((x) => { console.error(x); showAuth("v-signup"); });

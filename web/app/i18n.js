@@ -1,0 +1,339 @@
+// Bangla / English for the whole app.
+// T("English text with {name}", { name }) returns the Bangla version when the app is in Bangla, else the English.
+// Keys are the English text itself, so a missing translation falls back to English (and is listed in missing()).
+// Static page text is translated by applyStatic(), which walks the page's text nodes and attributes.
+
+const LS = "bb-lang";
+export let lang = document.documentElement.lang === "bn" ? "bn" : "en";
+export const isBn = () => lang === "bn";
+const MISS = new Set();
+export const missing = () => [...MISS];
+
+export function setLang(l) {
+  lang = l === "bn" ? "bn" : "en";
+  document.documentElement.lang = lang;
+  try { localStorage.setItem(LS, lang); } catch { /* storage blocked: the choice lasts for this visit */ }
+}
+
+export function T(s, v) {
+  let out = s;
+  if (lang === "bn") { if (BN[s] != null) out = BN[s]; else MISS.add(s); }
+  return v ? out.replace(/\{(\w+)\}/g, (_, k) => (v[k] ?? "")) : out;
+}
+
+// ---------- numbers and dates ----------
+const loc = () => (lang === "bn" ? "bn-BD" : "en-US");
+export const n0 = (x) => Math.round(x).toLocaleString(loc());
+export const n1 = (x) => (Math.round(x * 10) / 10).toLocaleString(loc(), { maximumFractionDigits: 1 });
+export const nf = (x, d) => (+x).toLocaleString(loc(), { minimumFractionDigits: d, maximumFractionDigits: d });
+export const kwhS = (x) => (x < 1 ? nf(x, 2) : n1(x));
+const BD = "০১২৩৪৫৬৭৮৯";
+export const digits = (s) => (lang === "bn" ? String(s).replace(/[0-9]/g, (c) => BD[c]) : String(s));
+export const fmtDate = (iso) => {
+  const [y, m, d] = String(iso).split("-").map(Number);
+  return y ? new Date(y, m - 1, d).toLocaleDateString(lang === "bn" ? "bn-BD" : "en-GB", { day: "numeric", month: "short" }) : "";
+};
+export const weekday = (iso) => new Date(iso + "T12:00:00").toLocaleDateString(lang === "bn" ? "bn-BD" : "en-GB", { weekday: "short" });
+
+// ---------- names: appliances (catalog) and districts ----------
+const APPL = {
+  "Ceiling fan": "সিলিং ফ্যান", "Poultry shed lights": "পোলট্রি শেডের বাতি", "Air compressor": "এয়ার কম্প্রেসর", "Computer": "কম্পিউটার",
+  "Display fridge": "ডিসপ্লে ফ্রিজ", "Refrigerator": "ফ্রিজ", "Inverter AC, 1.5 ton": "ইনভার্টার এসি, ১.৫ টন", "Iron": "ইস্ত্রি",
+  "Irrigation pump": "সেচ পাম্প", "LED light": "এলইডি বাতি", "Motor, 5 HP": "মোটর, ৫ এইচপি", "Rice cooker": "রাইস কুকার",
+  "Router and POS": "রাউটার ও পস মেশিন", "Split AC, 1.5 ton": "স্প্লিট এসি, ১.৫ টন", "Split AC, 1 ton": "স্প্লিট এসি, ১ টন",
+  "Tube light": "টিউব লাইট", "LED TV": "এলইডি টিভি", "Washing machine": "ওয়াশিং মেশিন", "Water pump (home)": "পানির পাম্প (বাসা)",
+  "My appliance": "আমার যন্ত্র", "Other": "অন্যান্য",
+};
+const APPL_LC = Object.fromEntries(Object.entries(APPL).map(([k, v]) => [k.toLowerCase(), v]));
+const APPL_REV = Object.fromEntries(Object.entries(APPL).map(([k, v]) => [v, k]));
+// Shown name of an appliance; names the user typed themselves stay as typed.
+export const appl = (name) => (lang === "bn" ? APPL_LC[String(name).toLowerCase()] ?? name : name);
+// Name to store: a translated catalog name goes back to its English catalog name.
+export const applStore = (shown) => APPL_REV[shown] ?? shown;
+
+const DIST = {
+  Dhaka: "ঢাকা", Faridpur: "ফরিদপুর", Gazipur: "গাজীপুর", Gopalganj: "গোপালগঞ্জ", Kishoreganj: "কিশোরগঞ্জ", Madaripur: "মাদারীপুর",
+  Manikganj: "মানিকগঞ্জ", Munshiganj: "মুন্সীগঞ্জ", Narayanganj: "নারায়ণগঞ্জ", Narsingdi: "নরসিংদী", Rajbari: "রাজবাড়ী", Shariatpur: "শরীয়তপুর",
+  Tangail: "টাঙ্গাইল", Bandarban: "বান্দরবান", Brahmanbaria: "ব্রাহ্মণবাড়িয়া", Chandpur: "চাঁদপুর", Chattogram: "চট্টগ্রাম",
+  "Cox's Bazar": "কক্সবাজার", Cumilla: "কুমিল্লা", Feni: "ফেনী", Khagrachhari: "খাগড়াছড়ি", Lakshmipur: "লক্ষ্মীপুর", Noakhali: "নোয়াখালী",
+  Rangamati: "রাঙ্গামাটি", Bogura: "বগুড়া", "Chapai Nawabganj": "চাঁপাইনবাবগঞ্জ", Joypurhat: "জয়পুরহাট", Naogaon: "নওগাঁ", Natore: "নাটোর",
+  Pabna: "পাবনা", Rajshahi: "রাজশাহী", Sirajganj: "সিরাজগঞ্জ", Bagerhat: "বাগেরহাট", Chuadanga: "চুয়াডাঙ্গা", Jashore: "যশোর",
+  Jhenaidah: "ঝিনাইদহ", Khulna: "খুলনা", Kushtia: "কুষ্টিয়া", Magura: "মাগুরা", Meherpur: "মেহেরপুর", Narail: "নড়াইল", Satkhira: "সাতক্ষীরা",
+  Barguna: "বরগুনা", Barishal: "বরিশাল", Bhola: "ভোলা", Jhalokathi: "ঝালকাঠি", Patuakhali: "পটুয়াখালী", Pirojpur: "পিরোজপুর",
+  Habiganj: "হবিগঞ্জ", Moulvibazar: "মৌলভীবাজার", Sunamganj: "সুনামগঞ্জ", Sylhet: "সিলেট", Dinajpur: "দিনাজপুর", Gaibandha: "গাইবান্ধা",
+  Kurigram: "কুড়িগ্রাম", Lalmonirhat: "লালমনিরহাট", Nilphamari: "নীলফামারী", Panchagarh: "পঞ্চগড়", Rangpur: "রংপুর", Thakurgaon: "ঠাকুরগাঁও",
+  Jamalpur: "জামালপুর", Mymensingh: "ময়মনসিংহ", Netrokona: "নেত্রকোনা", Sherpur: "শেরপুর",
+};
+export const dist = (d) => (lang === "bn" ? DIST[d] ?? d : d);
+// "Mirpur, Dhaka" -> "Mirpur, ঢাকা" (the upazila is what the user typed)
+export const place = (s) => (lang === "bn" ? String(s ?? "").replace(/[A-Z][A-Za-z' ]+/g, (w) => DIST[w.trim()] ?? w) : String(s ?? ""));
+
+// ---------- text that comes from the calculation engine (shared/energy.js) ----------
+export function actionLabel(label) {
+  if (lang !== "bn") return label;
+  let m;
+  if ((m = label.match(/^Keep the (.+) off tonight \(fans are enough\)$/))) return T("Keep the {x} off tonight (fans are enough)", { x: appl(m[1]) });
+  if ((m = label.match(/^Set the (.+) 2°C warmer \(26°C\) from 7 to 11 PM$/))) return T("Set the {x} 2°C warmer (26°C) from 7 to 11 PM", { x: appl(m[1]) });
+  if ((m = label.match(/^Run the (.+) after 11 PM$/))) return T("Run the {x} after 11 PM", { x: appl(m[1]) });
+  return T(label);
+}
+export function tipText(text) {
+  if (lang !== "bn") return text;
+  const m = text.match(/^Run the (.+) at midday instead of the evening peak\.$/);
+  if (m) return T("Run the {x} at midday instead of the evening peak.", { x: m[1].split(" and ").map(appl).join(" ও ") });
+  return T(text);
+}
+
+// ---------- static page text ----------
+const ORIG = new WeakMap();
+const DYN = "[data-dyn]";
+export function applyStatic(root = document.body) {
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode: (n) => (!n.nodeValue.trim() || n.parentElement?.closest(DYN + ",script,style") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+  });
+  for (let n = w.nextNode(); n; n = w.nextNode()) {
+    if (!ORIG.has(n)) ORIG.set(n, n.nodeValue);
+    const o = ORIG.get(n), key = o.trim();
+    n.nodeValue = o.replace(key, T(key));
+  }
+  for (const attr of ["placeholder", "aria-label", "alt", "title"]) {
+    root.querySelectorAll(`[${attr}]`).forEach((el) => {
+      if (el.closest(DYN)) return;
+      const k = `en${attr.replace(/[^a-z]/g, "")}`;
+      if (el.dataset[k] == null) el.dataset[k] = el.getAttribute(attr);
+      el.setAttribute(attr, T(el.dataset[k]));
+    });
+  }
+  document.title = T("Bill Bachao");
+}
+
+// ---------- Bangla ----------
+const BN = {
+  // brand and page
+  "Bill Bachao": "বিল বাঁচাও",
+  "Energy Brain for Bangladesh": "বাংলাদেশের এনার্জি ব্রেইন",
+  "Cut your bill.": "বিল কমান।",
+  "Cut the carbon.": "কার্বন কমান।",
+  "See where every taka of your electricity goes, flatten the evening peak, and find out what rooftop solar could save you.": "বিদ্যুতের প্রতিটি টাকা কোথায় যায় দেখুন, সন্ধ্যার পিক সময়ের চাপ কমান, আর জেনে নিন ছাদে সোলার বসালে কত টাকা বাঁচবে।",
+  "📷 Meter photo": "📷 মিটারের ছবি", "🔔 Bill warnings": "🔔 বিলের সতর্কবার্তা", "☀️ Solar plan": "☀️ সোলার পরিকল্পনা",
+  // preferences
+  "Language": "ভাষা", "Switch to dark theme": "ডার্ক থিমে যান", "Switch to light theme": "লাইট থিমে যান", "Theme": "থিম",
+  // sign up / log in
+  "Create your account": "আপনার অ্যাকাউন্ট খুলুন",
+  "Your name": "আপনার নাম", "Rina Akter": "রিনা আক্তার",
+  "District": "জেলা", "Choose district": "জেলা বেছে নিন", "{d} division": "{d} বিভাগ",
+  "Upazila or area": "উপজেলা বা এলাকা", "Mirpur": "মিরপুর",
+  "Unique username": "ইউজারনেম (ইংরেজি ছোট অক্ষর, সংখ্যা বা _)",
+  "Choose a password": "একটি পাসওয়ার্ড দিন", "At least 8 characters": "কমপক্ষে ৮ অক্ষর",
+  "Show": "দেখান", "Hide": "লুকান",
+  "🔒 No meter number, phone or email needed. Use your username and password to log in on another phone.": "🔒 মিটার নম্বর, ফোন নম্বর বা ইমেইল লাগবে না। অন্য ফোনে লগ ইন করতে ইউজারনেম আর পাসওয়ার্ড ব্যবহার করুন।",
+  "Create account →": "অ্যাকাউন্ট খুলুন →",
+  "I already have an account: log in": "আগেই অ্যাকাউন্ট আছে? লগ ইন করুন",
+  "Welcome back": "আবার স্বাগতম",
+  "Log in with your username and password.": "ইউজারনেম ও পাসওয়ার্ড দিয়ে লগ ইন করুন।",
+  "Username": "ইউজারনেম", "Password": "পাসওয়ার্ড", "Log in →": "লগ ইন →",
+  "Create a new account instead": "বরং নতুন অ্যাকাউন্ট খুলুন",
+  "Password: at least 8 characters.": "পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।",
+  "Password: at most 72 characters.": "পাসওয়ার্ড সর্বোচ্চ ৭২ অক্ষরের হতে পারে।",
+  "Password must not contain your username.": "পাসওয়ার্ডে আপনার ইউজারনেম রাখা যাবে না।",
+  "Choose a less common password.": "আরেকটু কঠিন পাসওয়ার্ড দিন।",
+  "Something went wrong. Try again.": "কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করুন।",
+  "Enter your name.": "আপনার নাম লিখুন।",
+  "Choose your district and type your upazila or area.": "জেলা বেছে নিন এবং উপজেলা বা এলাকার নাম লিখুন।",
+  "Username: 3 to 24 small letters, numbers or _.": "ইউজারনেম: ৩ থেকে ২৪টি ইংরেজি ছোট অক্ষর, সংখ্যা বা _।",
+  "Could not start a session. Check your connection.": "শুরু করা গেল না। ইন্টারনেট সংযোগ দেখুন।",
+  "Account created. Please log in.": "অ্যাকাউন্ট খোলা হয়েছে। এবার লগ ইন করুন।",
+  "Enter your username and password.": "ইউজারনেম ও পাসওয়ার্ড লিখুন।",
+  "Too many tries. Wait a few minutes.": "অনেকবার চেষ্টা হয়েছে। কয়েক মিনিট পর আবার চেষ্টা করুন।",
+  "Username or password is wrong.": "ইউজারনেম বা পাসওয়ার্ড ভুল।",
+  // server messages (account, ocr-meter, weather, agent)
+  "Enter your name": "আপনার নাম লিখুন", "Choose your district and upazila": "জেলা ও উপজেলা বেছে নিন",
+  "Username: 3 to 24 letters, numbers or _": "ইউজারনেম: ৩ থেকে ২৪টি অক্ষর, সংখ্যা বা _",
+  "That username is taken": "এই ইউজারনেম আগেই নেওয়া হয়েছে", "This device already has an account": "এই ডিভাইসে আগেই একটি অ্যাকাউন্ট আছে",
+  "Could not create the profile": "প্রোফাইল তৈরি করা গেল না", "Could not set the password": "পাসওয়ার্ড সেট করা গেল না", "Sign in first": "আগে লগ ইন করুন",
+  "No photo received": "কোনো ছবি পাওয়া যায়নি", "Photo too large (max 6 MB)": "ছবিটি অনেক বড় (সর্বোচ্চ ৬ এমবি)",
+  "Upload a JPG, PNG or WEBP photo": "JPG, PNG বা WEBP ছবি দিন",
+  "The AI model took too long to read this photo. Please try again.": "ছবিটি পড়তে অনেক সময় লাগছে। আবার চেষ্টা করুন।",
+  "The AI reply was not valid JSON; no number is shown. Please retake the photo.": "ছবি থেকে সংখ্যা ঠিকমতো পড়া যায়নি। আবার ছবি তুলুন।",
+  "The demo's daily photo limit is reached. Please try again tomorrow.": "আজকের ছবি পড়ার সীমা শেষ। আগামীকাল আবার চেষ্টা করুন।",
+  "Usage check failed, please try again": "সমস্যা হয়েছে, আবার চেষ্টা করুন",
+  "Weather is not available right now.": "এখন আবহাওয়ার তথ্য পাওয়া যাচ্ছে না।",
+  "You reached today's 60 questions. Try again tomorrow.": "আজকের ৬০টি প্রশ্ন শেষ। আগামীকাল আবার জিজ্ঞেস করুন।",
+  "The agent's daily limit is reached. Try again tomorrow.": "এজেন্টের আজকের সীমা শেষ। আগামীকাল আবার চেষ্টা করুন।",
+  "The agent could not answer right now. Please try again.": "এজেন্ট এখন উত্তর দিতে পারছে না। আবার চেষ্টা করুন।",
+  "The agent could not answer. Try again.": "এজেন্ট উত্তর দিতে পারেনি। আবার চেষ্টা করুন।",
+  "The agent is not switched on (no model key).": "এজেন্ট এখনও চালু হয়নি।",
+  // navigation
+  "Dashboard": "ড্যাশবোর্ড", "Read my meter": "মিটার পড়ুন", "Go solar": "সোলার", "Energy agent": "এনার্জি এজেন্ট",
+  "Add a meter": "মিটার যোগ করুন", "Account": "অ্যাকাউন্ট", "Home": "হোম", "Solar": "সোলার", "Agent": "এজেন্ট",
+  "🔒 Private by design": "🔒 গোপনীয়তা সুরক্ষিত",
+  "No meter number, phone or email. Photos are never stored.": "মিটার নম্বর, ফোন বা ইমেইল লাগে না। ছবি কখনও সংরক্ষণ করা হয় না।",
+  // dashboard
+  "Good": "শুভ", "morning": "সকাল", "afternoon": "অপরাহ্ন", "evening": "সন্ধ্যা",
+  "+ Add another meter": "+ আরেকটি মিটার যোগ করুন",
+  "{n} meter": "{n}টি মিটার", "{n} meters": "{n}টি মিটার",
+  "from your meter readings and appliances": "মিটার রিডিং ও যন্ত্রপাতি থেকে", "estimates from your appliances": "যন্ত্রপাতি থেকে অনুমান",
+  "home": "বাসা", "business": "ব্যবসা", "industry": "শিল্প", "agriculture": "কৃষি", "prepaid": "প্রিপেইড", "postpaid": "পোস্টপেইড",
+  "Rates not verified": "রেট যাচাই হয়নি",
+  "This category's rates are placeholders until checked against a real bill": "আসল বিলের সাথে মেলানোর আগ পর্যন্ত এই ধরনের রেট অনুমাননির্ভর",
+  "⚠️ No appliances yet. Add them so we can estimate your use.": "⚠️ এখনও কোনো যন্ত্র যোগ করা হয়নি। যোগ করলে আমরা ব্যবহার অনুমান করতে পারব।",
+  "Tk": "৳", "Tk {n}": "৳{n}",
+  "projected this month": "এ মাসের সম্ভাব্য বিল", "estimated this month": "এ মাসের আনুমানিক বিল",
+  "{n} kWh used so far": "এ পর্যন্ত {n} ইউনিট খরচ", "Next slab at {n} kWh": "পরের স্ল্যাব {n} ইউনিটে",
+  "At this pace you'll cross the {t}-unit slab in {d} day.": "এভাবে চললে {d} দিনে {t} ইউনিটের স্ল্যাব পার হবে।",
+  "At this pace you'll cross the {t}-unit slab in {d} days.": "এভাবে চললে {d} দিনে {t} ইউনিটের স্ল্যাব পার হবে।",
+  "Units above it cost Tk {r}. Use {c} kWh less a day to stay under.": "এর বেশি প্রতি ইউনিট ৳{r}। নিচে থাকতে দিনে {c} ইউনিট কম ব্যবহার করুন।",
+  "At {p} kWh a day you stay under the next slab this month. Projected: {n} kWh.": "দিনে {p} ইউনিট হারে এ মাসে পরের স্ল্যাবের নিচেই থাকবেন। সম্ভাব্য: {n} ইউনিট।",
+  "📏 From your meter readings: {a} kWh a day. Your appliance list explains {b} kWh a day.": "📏 মিটার রিডিং অনুযায়ী দিনে {a} ইউনিট। আপনার যন্ত্রের তালিকা থেকে দিনে {b} ইউনিটের হিসাব মেলে।",
+  "{n} kWh a month": "মাসে {n} ইউনিট",
+  "Close to the next slab.": "পরের স্ল্যাবের কাছাকাছি।",
+  "You are about {n} kWh under the {e}-unit slab. Units above it cost Tk {r} each.": "{e} ইউনিটের স্ল্যাব থেকে প্রায় {n} ইউনিট নিচে আছেন। এর বেশি প্রতি ইউনিট ৳{r}।",
+  "{n} kWh a month at Tk {r} per kWh": "মাসে {n} ইউনিট, প্রতি ইউনিট ৳{r}",
+  "📏 Last reading {k} kWh on {d}. Read the meter again tomorrow to see your real daily use.": "📏 শেষ রিডিং {d} তারিখে {k} ইউনিট। আসল দৈনিক ব্যবহার দেখতে আগামীকাল আবার মিটার পড়ুন।",
+  "📏 Estimated from your appliances. Read your meter to see your real use.": "📏 যন্ত্রপাতি থেকে অনুমান। আসল ব্যবহার দেখতে মিটার পড়ুন।",
+  "💳 Add your current balance to see how many days it lasts.": "💳 ব্যালেন্স কত দিন চলবে দেখতে বর্তমান ব্যালেন্স যোগ করুন।",
+  "balance (estimated)": "ব্যালেন্স (আনুমানিক)",
+  "About {n} day left": "আনুমানিক {n} দিন বাকি", "About {n} days left": "আনুমানিক {n} দিন বাকি",
+  "Tk {n} a day": "দিনে ৳{n}", " (from readings)": " (রিডিং থেকে)",
+  "Recharge soon.": "শিগগিরই রিচার্জ করুন।", "Your balance may run out in under 5 days.": "৫ দিনের কম সময়ে ব্যালেন্স শেষ হতে পারে।",
+  "Amount, Tk": "টাকার পরিমাণ", "Recharge amount in taka": "রিচার্জের পরিমাণ (টাকা)", "+ Recharge": "+ রিচার্জ",
+  "Recharged {d}": "{d} রিচার্জ",
+  "kWh a day (meter)": "ইউনিট/দিন (মিটার)", "kWh this month (projected)": "এ মাসে ইউনিট (সম্ভাব্য)", "evening use (appliances)": "সন্ধ্যার ব্যবহার (যন্ত্র)",
+  "kWh a day (estimate)": "ইউনিট/দিন (অনুমান)", "kWh a month": "ইউনিট/মাস", "evening use": "সন্ধ্যার ব্যবহার",
+  "Easiest saving:": "সবচেয়ে সহজ সাশ্রয়:",
+  "run your {x} one hour less a day. That saves about {k} kWh a day, or Tk {t} a month.": "{x} দিনে এক ঘণ্টা কম চালান। এতে দিনে প্রায় {k} ইউনিট, মাসে ৳{t} বাঁচবে।",
+  "Where {m}'s electricity goes": "{m}-এর বিদ্যুৎ কোথায় যায়",
+  "📷 Read meter": "📷 মিটার পড়ুন", "Edit meter": "মিটার সম্পাদনা",
+  "kWh / month": "ইউনিট / মাস", "Share of electricity by appliance": "যন্ত্র অনুযায়ী বিদ্যুতের ভাগ",
+  "Could not save the recharge.": "রিচার্জ সংরক্ষণ করা গেল না।",
+  // weather and challenge
+  "Weather tips": "আবহাওয়ার পরামর্শ", "Loading the forecast for your area…": "আপনার এলাকার পূর্বাভাস আনা হচ্ছে…",
+  "{t}°C today": "আজ {t}°সে", "Feels like {f}°C · rain {r}% · {p}": "অনুভূত {f}°সে · বৃষ্টি {r}% · {p}",
+  "Saves about {k} kWh.": "প্রায় {k} ইউনিট বাঁচবে।", "Moves about {k} kWh out of the peak.": "প্রায় {k} ইউনিট পিক সময়ের বাইরে যাবে।",
+  "No special tip today": "আজ বিশেষ কোনো পরামর্শ নেই", "Normal weather for your appliances.": "আপনার যন্ত্রপাতির জন্য স্বাভাবিক আবহাওয়া।",
+  "Today": "আজ", "Tomorrow": "আগামীকাল", "Forecast: Open-Meteo": "পূর্বাভাস: Open-Meteo",
+  "Dangerous heat today": "আজ বিপজ্জনক গরম",
+  "Keep cooling on, especially for children, elders and anyone unwell. Set the AC to 26 to 27°C, close curtains in the afternoon and drink water.": "শিশু, বয়স্ক ও অসুস্থদের জন্য ঠান্ডা রাখার ব্যবস্থা চালু রাখুন। এসি ২৬ থেকে ২৭°সে-তে রাখুন, বিকেলে পর্দা টেনে দিন আর পানি পান করুন।",
+  "Hot afternoon: pre-cool before 5 PM": "গরম বিকেল: ৫টার আগেই ঘর ঠান্ডা করুন",
+  "Cool the room before the evening peak, then hold the AC at 26°C with the curtains closed.": "সন্ধ্যার পিকের আগে ঘর ঠান্ডা করে নিন, তারপর পর্দা টেনে এসি ২৬°সে-তে রাখুন।",
+  "Cool day: the AC can rest": "ঠান্ডা দিন: এসি বন্ধ রাখা যায়",
+  "It stays below 28°C today. Fans or open windows are enough.": "আজ তাপমাত্রা ২৮°সে-এর নিচে থাকবে। ফ্যান বা খোলা জানালাই যথেষ্ট।",
+  "Rain today: skip the AC": "আজ বৃষ্টি: এসি লাগবে না",
+  "Rain cools the air. Fans on low are enough until the evening.": "বৃষ্টিতে বাতাস ঠান্ডা থাকে। সন্ধ্যা পর্যন্ত কম গতিতে ফ্যানই যথেষ্ট।",
+  "Chilly day: fans on low or off": "শীতল দিন: ফ্যান কম গতিতে বা বন্ধ রাখুন",
+  "Below 24°C most rooms are comfortable without fans.": "২৪°সে-এর নিচে বেশিরভাগ ঘর ফ্যান ছাড়াই আরামদায়ক।",
+  "Sunny day: heavy jobs at midday": "রোদেলা দিন: ভারী কাজ দুপুরে সারুন",
+  "Run the {x} at midday instead of the evening peak.": "সন্ধ্যার পিকের বদলে দুপুরে {x} চালান।",
+  "Humid day: use dry mode": "আর্দ্র দিন: ড্রাই মোড ব্যবহার করুন",
+  "The AC's dry mode with a fan feels cool at a lower power.": "এসির ড্রাই মোড আর ফ্যান মিলে কম বিদ্যুতে আরাম দেয়।",
+  "Tonight's challenge": "আজ রাতের চ্যালেঞ্জ", "Add appliances to your meter to join.": "যোগ দিতে মিটারে যন্ত্র যোগ করুন।", "No challenge today.": "আজ কোনো চ্যালেঞ্জ নেই।",
+  "Tonight · {a} to {b} PM": "আজ রাত · {a}টা থেকে {b}টা", "Happening now": "এখন চলছে", "Log what you did tonight": "আজ রাতে কী করেছেন লিখে রাখুন",
+  "ease the evening peak": "সন্ধ্যার পিক কমান", "✓ Safe to join": "✓ যোগ দেওয়া নিরাপদ", "🥵 Too hot": "🥵 অতিরিক্ত গরম",
+  "It feels like {f}°C. Keep cooling on tonight; only the other actions count.": "অনুভূত তাপমাত্রা {f}°সে। আজ রাতে ঠান্ডা রাখার ব্যবস্থা চালু রাখুন; শুধু অন্য কাজগুলো গণনা হবে।",
+  "{m} of {t} kWh moved": "{t} ইউনিটের মধ্যে {m} সরানো হয়েছে", "🎉 Goal reached": "🎉 লক্ষ্য পূরণ",
+  "Update tonight's actions": "আজ রাতের কাজ হালনাগাদ করুন", "Join tonight": "আজ রাতে যোগ দিন",
+  "points": "পয়েন্ট", "night streak": "টানা রাত", "kWh moved in total": "মোট সরানো ইউনিট",
+  "kWh figures are estimates from your appliances.": "ইউনিটের হিসাব আপনার যন্ত্রপাতি থেকে অনুমান।",
+  "Could not save tonight's actions.": "আজ রাতের কাজ সংরক্ষণ করা গেল না।",
+  "Keep the {x} off tonight (fans are enough)": "আজ রাতে {x} বন্ধ রাখুন (ফ্যানই যথেষ্ট)",
+  "Set the {x} 2°C warmer (26°C) from 7 to 11 PM": "সন্ধ্যা ৭টা থেকে রাত ১১টা {x} ২°সে বাড়িয়ে (২৬°সে) রাখুন",
+  "Run the {x} after 11 PM": "রাত ১১টার পরে {x} চালান",
+  "Switch off lights in empty rooms": "খালি ঘরের বাতি নিভিয়ে দিন", "One hour less TV tonight": "আজ রাতে এক ঘণ্টা কম টিভি",
+  "Unplug chargers and standby devices": "চার্জার ও স্ট্যান্ডবাই যন্ত্রের প্লাগ খুলে রাখুন",
+  // meter editor
+  "Set up your meter": "আপনার মিটার সেট করুন", "Edit {m}": "{m} সম্পাদনা",
+  "We estimate your use from your appliances. Meter photos make it exact later.": "আপনার যন্ত্রপাতি থেকে আমরা ব্যবহার অনুমান করি। পরে মিটারের ছবি দিলে হিসাব একদম সঠিক হয়।",
+  "Meter name": "মিটারের নাম", "Home meter": "বাসার মিটার", "Billing": "বিলিং", "Prepaid": "প্রিপেইড", "Postpaid": "পোস্টপেইড",
+  "Category": "ধরন", "🏠 Home": "🏠 বাসা", "🏪 Business": "🏪 ব্যবসা", "🏭 Industry": "🏭 শিল্প", "🌾 Agriculture": "🌾 কৃষি",
+  "Sanctioned load (kW)": "অনুমোদিত লোড (কিলোওয়াট)", "Current balance (Tk)": "বর্তমান ব্যালেন্স (টাকা)",
+  "Sanctioned load is printed on your bill. Leave it empty if you don't know.": "অনুমোদিত লোড আপনার বিলে লেখা থাকে। না জানলে খালি রাখুন।",
+  "Appliances": "যন্ত্রপাতি", "+ Add an appliance": "+ যন্ত্র যোগ করুন", "Common for {c}": "{c}-এর জন্য সাধারণ", "Others": "অন্যান্য",
+  "Something else (type its watts)": "অন্য কিছু (ওয়াট লিখুন)",
+  "{n} item": "{n}টি যন্ত্র", "{n} items": "{n}টি যন্ত্র", "Appliance name": "যন্ত্রের নাম", "Remove {x}": "{x} বাদ দিন",
+  "kWh/day": "ইউনিট/দিন", "Qty": "সংখ্যা", "Watts": "ওয়াট", "Hours/day": "ঘণ্টা/দিন",
+  "Add the appliances on this meter: fans, lights, fridge, AC, pump…": "এই মিটারের যন্ত্রগুলো যোগ করুন: ফ্যান, বাতি, ফ্রিজ, এসি, পাম্প…",
+  "Estimated usage": "আনুমানিক ব্যবহার", "{n} kWh/day": "দিনে {n} ইউনিট", "about {n} kWh a month": "মাসে প্রায় {n} ইউনিট",
+  "Estimated monthly bill": "আনুমানিক মাসিক বিল",
+  "ⓘ {c} rates are placeholders until checked against a real bill.": "ⓘ আসল বিলের সাথে মেলানোর আগ পর্যন্ত {c} রেট অনুমাননির্ভর।",
+  "ⓘ BERC residential rates, June 2026, including 5% VAT.": "ⓘ বিইআরসি আবাসিক রেট, জুন ২০২৬, ৫% ভ্যাটসহ।",
+  "Save meter →": "মিটার সংরক্ষণ করুন →", "Cancel": "বাতিল", "Delete this meter": "এই মিটার মুছে ফেলুন",
+  "Tap again to delete this meter and its history": "মিটার ও এর সব তথ্য মুছতে আবার চাপুন",
+  "Give this meter a name, for example Home meter or Shop meter.": "মিটারের একটি নাম দিন, যেমন বাসার মিটার বা দোকানের মিটার।",
+  "Add at least one appliance.": "অন্তত একটি যন্ত্র যোগ করুন।", "Every appliance needs a name.": "প্রতিটি যন্ত্রের নাম দিন।",
+  "{x}: watts must be between 1 and 100,000.": "{x}: ওয়াট ১ থেকে ১,০০,০০০-এর মধ্যে হতে হবে।",
+  "{x}: quantity must be a whole number from 1 to 500.": "{x}: সংখ্যা ১ থেকে ৫০০-এর মধ্যে পূর্ণসংখ্যা হতে হবে।",
+  "{x}: hours a day must be between 0 and 24.": "{x}: দিনে ঘণ্টা ০ থেকে ২৪-এর মধ্যে হতে হবে।",
+  "Sanctioned load must be 0 or more.": "অনুমোদিত লোড ০ বা তার বেশি হতে হবে।", "Balance must be 0 or more.": "ব্যালেন্স ০ বা তার বেশি হতে হবে।",
+  "Could not save. Check your connection and try again.": "সংরক্ষণ করা গেল না। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।",
+  "Could not delete the meter.": "মিটার মোছা গেল না।",
+  // read my meter
+  "A photo of the meter display gives your real use. Your photo is read once and never stored.": "মিটারের ডিসপ্লের একটি ছবি থেকে আপনার আসল ব্যবহার জানা যায়। ছবিটি একবার পড়া হয়, কখনও সংরক্ষণ করা হয় না।",
+  "Which meter?": "কোন মিটার?", "Your meter photo": "আপনার মিটারের ছবি",
+  "Fill the frame with the meter's display. Avoid glare and hold steady.": "মিটারের ডিসপ্লে যেন পুরো ফ্রেম জুড়ে থাকে। আলোর ঝলক এড়িয়ে ফোন স্থির রাখুন।",
+  "📷 Take photo": "📷 ছবি তুলুন", "🖼️ From gallery": "🖼️ গ্যালারি থেকে", "Read the meter →": "মিটার পড়ুন →", "Reading…": "পড়া হচ্ছে…",
+  "Type the numbers instead": "বরং সংখ্যাগুলো টাইপ করুন", "Check the reading": "রিডিং মিলিয়ে নিন",
+  "kWh register (total units on the meter)": "kWh রেজিস্টার (মিটারের মোট ইউনিট)", "Balance on the meter (Tk)": "মিটারের ব্যালেন্স (টাকা)",
+  "Save reading ✓": "রিডিং সংরক্ষণ করুন ✓",
+  "Last reading: {k} kWh on {d}.": "শেষ রিডিং: {d} তারিখে {k} ইউনিট।", "This is the first reading for this meter.": "এটি এই মিটারের প্রথম রিডিং।",
+  "📷 photo": "📷 ছবি", "✍️ typed": "✍️ টাইপ করা", "{n} kWh": "{n} ইউনিট", "Remove this reading": "এই রিডিং বাদ দিন", "Remove?": "বাদ দেবেন?",
+  "Recent readings": "সাম্প্রতিক রিডিং", "No readings yet for {m}.": "{m}-এর কোনো রিডিং এখনও নেই।",
+  "Real use from readings: {k} over {d} days.": "রিডিং অনুযায়ী আসল ব্যবহার: {d} দিনে গড়ে {k}।", "{n} kWh a day": "দিনে {n} ইউনিট",
+  "A reading is lower than an earlier one, so daily use can't be worked out. Remove the wrong reading with ×. If the meter was replaced, remove the old readings.": "একটি রিডিং আগের রিডিংয়ের চেয়ে কম, তাই দৈনিক ব্যবহার হিসাব করা যাচ্ছে না। × চেপে ভুল রিডিংটি বাদ দিন। মিটার বদলানো হলে পুরোনো রিডিংগুলো বাদ দিন।",
+  "Could not remove the reading.": "রিডিং বাদ দেওয়া গেল না।",
+  "This phone could not open that image. Use a JPG or PNG (on iPhone: Settings → Camera → Formats → Most Compatible).": "এই ফোনে ছবিটি খোলা গেল না। JPG বা PNG ব্যবহার করুন (আইফোনে: Settings → Camera → Formats → Most Compatible)।",
+  "Could not read the photo (HTTP {s}).": "ছবিটি পড়া গেল না (HTTP {s})।",
+  "{p}% confident": "{p}% নিশ্চিত", "Please check the digits against your meter. ": "মিটারের সংখ্যার সাথে মিলিয়ে নিন। ",
+  "Typed": "টাইপ করা", "Type the numbers shown on your meter's display.": "মিটারের ডিসপ্লেতে যে সংখ্যা দেখা যাচ্ছে তা লিখুন।",
+  "Enter the kWh register or the balance.": "kWh রেজিস্টার বা ব্যালেন্স লিখুন।", "Enter the kWh register.": "kWh রেজিস্টার লিখুন।",
+  "The kWh reading looks wrong.": "kWh রিডিংটি ভুল মনে হচ্ছে।", "The balance looks wrong.": "ব্যালেন্সটি ভুল মনে হচ্ছে।",
+  "This is lower than your last reading ({k} kWh). Check the digits.": "এটি আপনার শেষ রিডিংয়ের ({k} ইউনিট) চেয়ে কম। সংখ্যাগুলো আবার দেখুন।",
+  "That would be {n} kWh a day since the last reading. Check the digits.": "তাহলে শেষ রিডিংয়ের পর দিনে {n} ইউনিট হয়। সংখ্যাগুলো আবার দেখুন।",
+  " Tap Save again if it is right.": " ঠিক থাকলে আবার সংরক্ষণ চাপুন।",
+  "Could not save the reading. Try again.": "রিডিং সংরক্ষণ করা গেল না। আবার চেষ্টা করুন।",
+  // solar
+  "What a rooftop system could do for your meter, from your own use.": "আপনার নিজের ব্যবহার অনুযায়ী ছাদের সোলার আপনার মিটারের জন্য কী করতে পারে।",
+  "Meter": "মিটার", "Add appliances to this meter first.": "আগে এই মিটারে যন্ত্র যোগ করুন।", "Solar assumptions are not loaded.": "সোলারের হিসাবের তথ্য লোড হয়নি।",
+  "your meter readings": "আপনার মিটার রিডিং", "your appliance list": "আপনার যন্ত্রের তালিকা",
+  "{x} (needs a battery)": "{x} (ব্যাটারি লাগবে)",
+  "A {k} kW rooftop system could cover": "{k} কিলোওয়াটের ছাদের সোলার মেটাতে পারে",
+  "of {m}'s electricity use": "{m}-এর বিদ্যুৎ ব্যবহারের", "({a} of {b} kWh a month)": "(মাসে {b} ইউনিটের মধ্যে {a})",
+  "{k} kW": "{k} কিলোওয়াট", "system size": "সিস্টেমের আকার", "saved a month": "মাসে সাশ্রয়", "{y} yrs": "{y} বছর", "payback": "খরচ উঠবে",
+  "installation (est.)": "স্থাপন খরচ (আনুমানিক)", "Grid only": "শুধু গ্রিড", "Monthly bill": "মাসিক বিল", "☀️ Grid + solar": "☀️ গ্রিড + সোলার",
+  "Sized to your daytime use ({s}% of your kWh, from when your appliances run). Based on {b}.": "দিনের ব্যবহার অনুযায়ী আকার ঠিক করা ({s}% ইউনিট, যন্ত্র কখন চলে তা থেকে)। ভিত্তি: {b}।",
+  "Savings over 10 years": "১০ বছরে সাশ্রয়", "Paid back from year {y}": "{y} বছরে খরচ উঠে যাবে", "Y{n}": "{n}",
+  "Total saved after 10 years: Tk {a}, against about Tk {b} to install. At today's tariff; panel wear and price changes are not included.": "১০ বছরে মোট সাশ্রয় ৳{a}, স্থাপন খরচ প্রায় ৳{b}। আজকের ট্যারিফে হিসাব; প্যানেলের ক্ষয় ও দাম বদল ধরা হয়নি।",
+  "What solar can take over": "সোলার কোন কোন যন্ত্র চালাতে পারে",
+  "Daytime loads match solar output. Evening loads need a battery or the grid.": "দিনের যন্ত্রগুলো সোলারে চলে। সন্ধ্যার যন্ত্রের জন্য ব্যাটারি বা গ্রিড লাগবে।",
+  "Today in {p}: about {h} hours of full sun (Open-Meteo). The plan uses the yearly average of {a}.": "আজ {p}-এ প্রায় {h} ঘণ্টা পূর্ণ রোদ (Open-Meteo)। পরিকল্পনায় বছরের গড় {a} ঘণ্টা ধরা হয়েছে।",
+  "Battery-backed systems can sell surplus to the grid at Tk 10.50 per unit under the September 2026 scheme. This plan does not count that income.": "সেপ্টেম্বর ২০২৬-এর নিয়মে ব্যাটারিসহ সিস্টেম বাড়তি বিদ্যুৎ প্রতি ইউনিট ৳১০.৫০ দরে গ্রিডে বিক্রি করতে পারে। এই পরিকল্পনায় সেই আয় ধরা হয়নি।",
+  "Assumptions": "যে হিসাব ধরা হয়েছে", "Full-sun hours a day": "দিনে পূর্ণ রোদের ঘণ্টা", "System performance": "সিস্টেমের কার্যক্ষমতা",
+  "Cost per kW": "প্রতি কিলোওয়াটের খরচ", "Daytime share of use": "দিনের ব্যবহারের অংশ",
+  "The cost per kW is not verified for small home systems. Get an installer quote before deciding.": "ছোট বাসার সিস্টেমের প্রতি কিলোওয়াটের খরচ যাচাই করা হয়নি। সিদ্ধান্তের আগে কোনো ইনস্টলারের কাছ থেকে দাম জেনে নিন।",
+  "Sources:": "সূত্র:",
+  // agent
+  "Knows BERC tariffs, your meters and your weather. Ask in English or Bangla.": "বিইআরসির ট্যারিফ, আপনার মিটার আর আবহাওয়া জানে। বাংলা বা ইংরেজিতে জিজ্ঞেস করুন।",
+  "Ask about your bill, solar or weather": "বিল, সোলার বা আবহাওয়া নিয়ে জিজ্ঞেস করুন", "Your question": "আপনার প্রশ্ন", "Send": "পাঠান",
+  "Answers use your own data. Your chat is not saved.": "উত্তর আসে আপনার নিজের তথ্য থেকে। চ্যাট সংরক্ষণ করা হয় না।",
+  "Hi {n}! I can check your bill, slab, prepaid balance, solar and tonight's challenge, using your own meters. What would you like to know?": "হ্যালো {n}! আপনার নিজের মিটার থেকে বিল, স্ল্যাব, প্রিপেইড ব্যালেন্স, সোলার আর আজ রাতের চ্যালেঞ্জ দেখে দিতে পারি। কী জানতে চান?",
+  "Thinking…": "ভাবছি…",
+  "your meters": "আপনার মিটার", "saving ideas": "সাশ্রয়ের উপায়", "bill": "বিল", "what-if": "যদি এমন হয়", "solar plan": "সোলার পরিকল্পনা",
+  "weather": "আবহাওয়া", "tonight's challenge": "আজ রাতের চ্যালেঞ্জ", "knowledge base": "জ্ঞানভান্ডার",
+  // voice
+  "🎙️ Voice": "🎙️ কণ্ঠ", "Speak your question": "প্রশ্নটি বলুন", "Stop listening": "শোনা বন্ধ করুন",
+  "Read answers aloud": "উত্তর পড়ে শোনান", "Voice language": "কণ্ঠের ভাষা", "🔊 Listen": "🔊 শুনুন", "⏹ Stop": "⏹ থামান",
+  "Listening… speak now": "শুনছি… এখন বলুন",
+  "Voice input works in Chrome, Edge and Safari. Type your question here.": "কণ্ঠে প্রশ্ন Chrome, Edge ও Safari-তে কাজ করে। এখানে প্রশ্ন টাইপ করুন।",
+  "Microphone access is blocked. Allow it from the lock icon in the address bar.": "মাইক্রোফোন বন্ধ আছে। ঠিকানার পাশের তালা চিহ্ন থেকে অনুমতি দিন।",
+  "Didn't hear anything. Tap the mic and speak.": "কিছু শোনা যায়নি। মাইক চেপে কথা বলুন।",
+  "Voice input needs the internet.": "কণ্ঠে প্রশ্নের জন্য ইন্টারনেট লাগবে।",
+  "This browser can't listen in this language. Try Chrome.": "এই ব্রাউজার এই ভাষায় শুনতে পারে না। Chrome ব্যবহার করে দেখুন।",
+  "Voice input stopped. Try again.": "কণ্ঠে প্রশ্ন বন্ধ হয়ে গেছে। আবার চেষ্টা করুন।",
+  "This device has no Bangla voice, so Bangla answers may not be read aloud. On Android, install Google Text-to-speech; on Windows, add the Bangla speech pack.": "এই ডিভাইসে বাংলা কণ্ঠ নেই, তাই বাংলা উত্তর পড়ে শোনানো নাও যেতে পারে। অ্যান্ড্রয়েডে Google Text-to-speech, উইন্ডোজে বাংলা স্পিচ প্যাক যোগ করুন।",
+  "This browser can't read answers aloud.": "এই ব্রাউজার উত্তর পড়ে শোনাতে পারে না।",
+  "Voice goes through your browser's speech service.": "কণ্ঠ আপনার ব্রাউজারের স্পিচ সেবার মাধ্যমে কাজ করে।",
+  // account
+  "Change password": "পাসওয়ার্ড বদলান", "New password": "নতুন পাসওয়ার্ড", "Save new password": "নতুন পাসওয়ার্ড সংরক্ষণ করুন",
+  "Log out of this device": "এই ডিভাইস থেকে লগ আউট করুন",
+  "Use a different password from the current one.": "বর্তমান পাসওয়ার্ড থেকে আলাদা পাসওয়ার্ড দিন।",
+  "Could not change the password.": "পাসওয়ার্ড বদলানো গেল না।", "Password changed.": "পাসওয়ার্ড বদলানো হয়েছে।",
+};

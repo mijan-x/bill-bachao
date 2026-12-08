@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bill Bachao</title>
+<script src="prefs-init.js"></script>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -11,7 +12,7 @@
 <!-- ============ Signed out: sign up / log in ============ -->
 <main class="screen" id="auth" hidden>
   <div class="glow a"></div><div class="glow g"></div>
-  <div class="brand"><span class="mark"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B1220" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></svg></span>Bill Bachao</div>
+  <div class="authbar"><div class="brand"><span class="mark"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B1220" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></svg></span>Bill Bachao</div><div class="prefs" data-dyn></div></div>
 
   <section id="v-signup" hidden>
     <div class="auth-cols" style="display:flex;flex-direction:column;gap:18px">
@@ -24,14 +25,14 @@
       <form id="f-signup" class="card" novalidate>
         <h2>Create your account</h2>
         <label>Your name<input id="s-name" autocomplete="name" maxlength="60" required placeholder="Rina Akter"></label>
-        <label>District<select id="s-district" required><option value="">Choose district</option></select></label>
+        <label>District<select id="s-district" required data-dyn></select></label>
         <label>Upazila or area<input id="s-upazila" maxlength="60" required placeholder="Mirpur"></label>
         <label>Unique username<input id="s-username" autocapitalize="off" autocomplete="username" maxlength="24" required placeholder="rina_dhaka24"></label>
         <label>Choose a password
-          <span class="pw"><input id="s-password" type="password" autocomplete="new-password" minlength="8" maxlength="72" required placeholder="At least 8 characters"><button type="button" class="eye" data-for="s-password">Show</button></span>
+          <span class="pw"><input id="s-password" type="password" autocomplete="new-password" minlength="8" maxlength="72" required placeholder="At least 8 characters"><button type="button" class="eye" data-for="s-password" data-dyn>Show</button></span>
         </label>
         <div class="hint">🔒 No meter number, phone or email needed. Use your username and password to log in on another phone.</div>
-        <div class="err" id="s-err" role="alert"></div>
+        <div class="err" id="s-err" role="alert" data-dyn></div>
         <button class="btn" id="s-btn" type="submit">Create account →</button>
       </form>
       <button class="link" id="go-login" type="button">I already have an account: log in</button>
@@ -43,8 +44,8 @@
       <h2>Welcome back</h2>
       <p class="lead" style="font-size:14px">Log in with your username and password.</p>
       <label>Username<input id="l-username" autocapitalize="off" autocomplete="username" maxlength="24" required></label>
-      <label>Password<span class="pw"><input id="l-password" type="password" autocomplete="current-password" maxlength="72" required><button type="button" class="eye" data-for="l-password">Show</button></span></label>
-      <div class="err" id="l-err" role="alert"></div>
+      <label>Password<span class="pw"><input id="l-password" type="password" autocomplete="current-password" maxlength="72" required><button type="button" class="eye" data-for="l-password" data-dyn>Show</button></span></label>
+      <div class="err" id="l-err" role="alert" data-dyn></div>
       <button class="btn" id="l-btn" type="submit">Log in →</button>
     </form>
     <button class="link" id="go-signup" type="button">Create a new account instead</button>
@@ -65,24 +66,24 @@
     </nav>
     <div style="flex:1"></div>
     <div class="privacy"><b>🔒 Private by design</b><span>No meter number, phone or email. Photos are never stored.</span></div>
-    <div class="me"><span class="avatar" id="me-initial"></span><div><b id="me-user"></b><span id="me-place"></span></div></div>
+    <div class="me"><span class="avatar" id="me-initial" data-dyn></span><div data-dyn><b id="me-user"></b><span id="me-place"></span></div></div>
   </aside>
 
   <main class="content">
-    <div class="brand mbrand"><span class="mark"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B1220" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></svg></span>Bill Bachao</div>
+    <div class="appbar"><div class="brand mbrand"><span class="mark"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B1220" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></svg></span>Bill Bachao</div><div class="prefs" data-dyn></div></div>
     <!-- Dashboard -->
     <section id="v-dash" hidden>
       <div class="topline">
-        <div><h1 class="h-page">Good <span id="d-daypart">day</span>, <span id="d-name"></span></h1><p class="sub" id="d-sub"></p></div>
+        <div><h1 class="h-page">Good <span id="d-daypart" data-dyn>day</span>, <span id="d-name" data-dyn></span></h1><p class="sub" id="d-sub" data-dyn></p></div>
       </div>
-      <div id="d-meters" class="dash-grid"></div>
-      <div id="d-today" class="today-grid"><div class="card" id="d-weather"></div><div class="card" id="d-challenge"></div></div>
+      <div id="d-meters" class="dash-grid" data-dyn></div>
+      <div id="d-today" class="today-grid"><div class="card" id="d-weather" data-dyn></div><div class="card" id="d-challenge" data-dyn></div></div>
       <button class="btn ghost add-meter" data-go="meter-new" type="button">+ Add another meter</button>
     </section>
 
     <!-- Meter setup / edit -->
     <section id="v-meter" hidden>
-      <div class="topline"><div><h1 class="h-page" id="m-title">Set up your meter</h1><p class="sub">We estimate your use from your appliances. Meter photos make it exact later.</p></div></div>
+      <div class="topline"><div><h1 class="h-page" id="m-title" data-dyn>Set up your meter</h1><p class="sub">We estimate your use from your appliances. Meter photos make it exact later.</p></div></div>
       <form id="f-meter" class="meter-grid" novalidate>
         <div class="col">
           <div class="card">
@@ -104,21 +105,21 @@
             </div>
             <div class="hint" style="margin-top:-4px">Sanctioned load is printed on your bill. Leave it empty if you don't know.</div>
           </div>
-          <div class="card est" id="m-est"></div>
+          <div class="card est" id="m-est" data-dyn></div>
         </div>
         <div class="col">
           <div class="card">
-            <div class="row"><h2>Appliances</h2><span class="muted" id="m-count"></span></div>
+            <div class="row"><h2>Appliances</h2><span class="muted" id="m-count" data-dyn></span></div>
             <div class="addrow">
-              <select id="m-add"><option value="">+ Add an appliance</option></select>
+              <select id="m-add" data-dyn></select>
             </div>
-            <div id="m-list" class="alist"></div>
+            <div id="m-list" class="alist" data-dyn></div>
           </div>
-          <div class="err" id="m-err" role="alert"></div>
+          <div class="err" id="m-err" role="alert" data-dyn></div>
           <div class="actions">
             <button class="btn" id="m-save" type="submit">Save meter →</button>
             <button class="link" id="m-cancel" type="button">Cancel</button>
-            <button class="link danger" id="m-delete" type="button" hidden>Delete this meter</button>
+            <button class="link danger" id="m-delete" type="button" hidden data-dyn>Delete this meter</button>
           </div>
         </div>
       </form>
@@ -130,28 +131,28 @@
       <div class="meter-grid">
         <div class="col">
           <div class="card">
-            <label>Which meter?<select id="r-meter"></select></label>
+            <label>Which meter?<select id="r-meter" data-dyn></select></label>
             <div class="shot" id="r-shot"><img id="r-prev" alt="Your meter photo" hidden><span id="r-ph">Fill the frame with the meter's display. Avoid glare and hold steady.</span></div>
             <div class="two">
               <label class="btn ghost filebtn">📷 Take photo<input type="file" id="r-cam" accept="image/*" capture="environment"></label>
               <label class="btn ghost filebtn">🖼️ From gallery<input type="file" id="r-gal" accept="image/*"></label>
             </div>
-            <button class="btn" id="r-read" type="button" disabled>Read the meter →</button>
-            <div class="err" id="r-err" role="alert"></div>
+            <button class="btn" id="r-read" type="button" disabled data-dyn>Read the meter →</button>
+            <div class="err" id="r-err" role="alert" data-dyn></div>
             <button class="link" id="r-manual" type="button">Type the numbers instead</button>
           </div>
         </div>
         <div class="col">
           <form class="card" id="f-reading" hidden novalidate>
-            <div class="row"><h2>Check the reading</h2><span id="r-conf"></span></div>
-            <p class="hint" id="r-notes"></p>
+            <div class="row"><h2>Check the reading</h2><span id="r-conf" data-dyn></span></div>
+            <p class="hint" id="r-notes" data-dyn></p>
             <label id="r-kwh-wrap">kWh register (total units on the meter)<input id="r-kwh" type="number" inputmode="decimal" min="0" step="0.1"></label>
             <label id="r-bal-wrap">Balance on the meter (Tk)<input id="r-bal" type="number" inputmode="decimal" min="0" step="0.01"></label>
-            <div class="hint" id="r-last"></div>
-            <div class="err" id="r-ferr" role="alert"></div>
+            <div class="hint" id="r-last" data-dyn></div>
+            <div class="err" id="r-ferr" role="alert" data-dyn></div>
             <button class="btn" id="r-save" type="submit">Save reading ✓</button>
           </form>
-          <div class="card" id="r-history"></div>
+          <div class="card" id="r-history" data-dyn></div>
         </div>
       </div>
     </section>
@@ -159,38 +160,47 @@
     <!-- Go solar -->
     <section id="v-solar" hidden>
       <div class="topline"><div><h1 class="h-page">Go solar</h1><p class="sub">What a rooftop system could do for your meter, from your own use.</p></div>
-        <label class="inline-sel">Meter<select id="sol-meter"></select></label></div>
-      <div id="sol-body" class="solar-grid"></div>
+        <label class="inline-sel">Meter<select id="sol-meter" data-dyn></select></label></div>
+      <div id="sol-body" class="solar-grid" data-dyn></div>
     </section>
 
     <!-- Energy agent -->
     <section id="v-agent" hidden>
       <div class="topline"><div><h1 class="h-page">Energy agent</h1><p class="sub">Knows BERC tariffs, your meters and your weather. Ask in English or Bangla.</p></div></div>
       <div class="card chat">
-        <div id="ag-log" class="log" aria-live="polite"></div>
-        <div id="ag-sugg" class="sugg"></div>
+        <div id="ag-log" class="log" aria-live="polite" data-dyn></div>
+        <div id="ag-sugg" class="sugg" data-dyn></div>
         <form id="f-agent" class="ask" novalidate>
           <input id="ag-q" maxlength="500" autocomplete="off" placeholder="Ask about your bill, solar or weather" aria-label="Your question">
+          <button class="mic" id="ag-mic" type="button" aria-label="Speak your question" data-dyn>🎤</button>
           <button class="send" id="ag-send" type="submit" aria-label="Send">➤</button>
         </form>
+        <div class="voice">
+          <b class="vt">🎙️ Voice</b>
+          <label class="vsel"><span>Voice language</span><select id="ag-vlang"><option value="bn-BD">বাংলা</option><option value="en-US">English</option></select></label>
+          <label class="vchk"><input type="checkbox" id="ag-auto"><span>Read answers aloud</span></label>
+        </div>
+        <p class="hint vstatus" id="ag-vstatus" aria-live="polite" data-dyn></p>
+        <p class="hint" id="ag-vnote" data-dyn></p>
         <p class="hint center">Answers use your own data. Your chat is not saved.</p>
+        <p class="hint center">Voice goes through your browser's speech service.</p>
       </div>
     </section>
 
     <!-- Account -->
     <section id="v-account" hidden>
-      <div class="topline"><div><h1 class="h-page">Account</h1><p class="sub" id="a-sub"></p></div></div>
+      <div class="topline"><div><h1 class="h-page">Account</h1><p class="sub" id="a-sub" data-dyn></p></div></div>
       <div class="card narrow">
         <form id="f-pw" class="stack" novalidate>
           <h2>Change password</h2>
-          <label>New password<span class="pw"><input id="p-new" type="password" autocomplete="new-password" minlength="8" maxlength="72" required><button type="button" class="eye" data-for="p-new">Show</button></span></label>
-          <div class="err" id="p-err" role="alert"></div><div class="ok" id="p-ok"></div>
+          <label>New password<span class="pw"><input id="p-new" type="password" autocomplete="new-password" minlength="8" maxlength="72" required><button type="button" class="eye" data-for="p-new" data-dyn>Show</button></span></label>
+          <div class="err" id="p-err" role="alert" data-dyn></div><div class="ok" id="p-ok" data-dyn></div>
           <button class="btn ghost" id="p-btn" type="submit">Save new password</button>
         </form>
         <button class="link" id="h-out" type="button">Log out of this device</button>
       </div>
     </section>
-    <p class="muted center" id="status"></p>
+    <p class="muted center" id="status" data-dyn></p>
   </main>
 
   <nav class="tabbar">
