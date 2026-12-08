@@ -66,7 +66,7 @@ details summary{list-style:none}
 body:has(#app:not([hidden])){display:block}
 .shell{min-height:100vh;padding-bottom:84px}
 .side{display:none}
-.content{max-width:1180px;margin:0 auto;padding:20px 18px 24px;display:flex;flex-direction:column;gap:18px}
+.content{width:100%;min-width:0;max-width:1180px;margin:0 auto;padding:20px 18px 24px;display:flex;flex-direction:column;gap:18px}
 .topline{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
 .h-page{font-size:26px;letter-spacing:-.02em;margin:0}
 .sub{color:var(--text-2);font-size:13px;margin:4px 0 0}

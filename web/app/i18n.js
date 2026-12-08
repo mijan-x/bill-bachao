@@ -312,7 +312,7 @@ const BN = {
   "Sources:": "সূত্র:",
   // agent
   "Knows BERC tariffs, your meters and your weather. Ask in English or Bangla.": "বিইআরসির ট্যারিফ, আপনার মিটার আর আবহাওয়া জানে। বাংলা বা ইংরেজিতে জিজ্ঞেস করুন।",
-  "Ask about your bill, solar or weather": "বিল, সোলার বা আবহাওয়া নিয়ে জিজ্ঞেস করুন", "Your question": "আপনার প্রশ্ন", "Send": "পাঠান",
+  "Ask about bill or solar": "বিল বা সোলার নিয়ে জিজ্ঞেস করুন", "Your question": "আপনার প্রশ্ন", "Send": "পাঠান",
   "Answers use your own data. Your chat is not saved.": "উত্তর আসে আপনার নিজের তথ্য থেকে। চ্যাট সংরক্ষণ করা হয় না।",
   "Hi {n}! I can check your bill, slab, prepaid balance, solar and tonight's challenge, using your own meters. What would you like to know?": "হ্যালো {n}! আপনার নিজের মিটার থেকে বিল, স্ল্যাব, প্রিপেইড ব্যালেন্স, সোলার আর আজ রাতের চ্যালেঞ্জ দেখে দিতে পারি। কী জানতে চান?",
   "Thinking…": "ভাবছি…",
