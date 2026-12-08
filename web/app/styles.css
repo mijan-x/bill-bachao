@@ -117,7 +117,7 @@ body:has(#app:not([hidden])){display:block}
 @media (min-width:700px){
   body:has(#auth:not([hidden])){align-items:center;overflow-x:hidden}
   .screen{max-width:1080px;min-height:100vh;justify-content:center;padding:96px 32px 48px;overflow:visible}
-  .authbar{position:absolute;top:28px;left:32px;right:32px}
+  .screen>.authbar{position:absolute;top:28px;left:32px;right:32px}
   .auth-cols{display:grid!important;grid-template-columns:1fr 1fr;column-gap:32px;row-gap:8px;align-items:center}
   .auth-cols .hero{gap:18px}
   .auth-cols h1{font-size:38px}
@@ -128,7 +128,7 @@ body:has(#app:not([hidden])){display:block}
 }
 @media (min-width:1000px){
   .screen{padding:48px}
-  .authbar{top:32px;left:48px;right:48px}
+  .screen>.authbar{top:32px;left:48px;right:48px}
   .auth-cols{grid-template-columns:1fr minmax(380px,440px);column-gap:72px}
   .auth-cols .hero{gap:20px}
   .auth-cols h1{font-size:56px}
