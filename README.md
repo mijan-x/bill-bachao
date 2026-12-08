@@ -1,47 +1,79 @@
 # Bill Bachao — বিল বাঁচাও
 
-**Live prototype:** https://mijan-x.github.io/bill-bachao/  (simulated demo household; no real personal data)
+**Live app:** https://bill-bachao-navy.vercel.app (sign up with a username and password; no phone number or email needed)
+**First prototype (Nov 2026):** https://mijan-x.github.io/bill-bachao/ (simulated demo household)
 
-Bill Bachao cuts household electricity bills and the evening grid peak in Bangladesh, using only phone photos of the meter.
+Bill Bachao helps electricity users in Bangladesh see their bill coming, cut it, and move use out of the 7 to 11 PM grid peak.
+It works from a photo of the meter, the appliances you own and your area's weather.
 ClimateSphere AI → Energy Brain · International AI Builders Congress 2026 · Team JU_Segfault
 
-## What is in here
-| Path | What it does | Status |
+**Rule:** the AI reads and explains; plain, tested code calculates every taka and kWh.
+
+## What the live app does
+| Screen | What it does |
+|---|---|
+| Sign up | Name, username, district (all 64) and upazila, and a password you choose. You start as an anonymous session; the `account` Edge Function upgrades it to a username login. |
+| Add a meter | One or more meters: home, business, industry or agriculture; prepaid or postpaid; appliances from a catalog with watts and hours a day. |
+| Dashboard | This month's projected bill and slab position, which appliances use the most, prepaid balance and days left, recharges, a low-balance warning, and the easiest saving. |
+| Weather tips | Today's forecast for your upazila (Open-Meteo, cached 3 hours) turned into tips for your appliances. In dangerous heat (feels like 41°C or more) it never suggests less cooling. |
+| Tonight's challenge | Actions from your own appliances that move use out of 7 to 11 PM, a kWh target and a streak. |
+| Read my meter | Photo of the meter → the reading (kWh, or the prepaid balance), checked and saved. Readings replace the appliance estimate with measured use and warn before you cross into a dearer slab. The photo is not stored. |
+| Go solar | Rooftop system size, how much of your use it covers, monthly saving, cost and payback. |
+| Energy agent | Chat in English or Bangla. It answers from your own meters, readings and weather using the same engine (bill, what-if, saving ideas, solar, challenge) and a knowledge base with named sources. It never states a figure a tool did not give it. |
+
+The layout works on phones (bottom tab bar, camera button) and desktops (sidebar).
+
+## How it is built
+| Part | Where | Notes |
 |---|---|---|
-| `api/tariff.py` | BERC June 2026 residential tariff (progressive blocks, lifeline, demand charge, 5% VAT) | tested |
-| `api/twin.py` | Nameplate estimate, cooling regression (kWh = b + c·CDD), Slab Guard forecast, AC saving range | tested |
-| `api/main.py` | FastAPI: `/health`, `/tariff`, `/twin/nameplate`, `/ocr/meter` (Gemini vision → strict JSON) | runs and tested; `/ocr/meter` needs `GEMINI_API_KEY` (the live demo uses the same prompt in the `ocr-meter` Edge Function) |
-| `local/redactor.py` | For the team laptop: Tesseract + regex + Ollama qwen2.5 removes personal data from bill photos | written, not yet run (needs Tesseract + Ollama) |
-| `mcp/server.py` | `bill-bachao-mcp` (FastMCP): read-only tools over stdio or Streamable HTTP (`/mcp` on port 8001) | runs and tested |
-| `db/schema.sql` | Supabase tables, row-level security, tariff seed | **deployed** (Supabase, Singapore) |
-| `knowledge/`, `rag/` | Coach knowledge base (5 docs, 28 chunks), context lines, knowledge graph, retrieval test | **deployed**, 15/15 top-3 |
-| `supabase/` | Edge Functions `embed-chunks`, `coach` (hybrid RAG + graph) and `ocr-meter` (meter photo → JSON), RAG and usage-limit migrations | **deployed** |
-| `scripts/seed_demo.py` | 60 days of SIMULATED readings for the public demo | runs |
-| `web/` | Public prototype: dashboard, Slab Guard, home twin, tariff, Peak Hour Hero preview, live Ask the coach | live on GitHub Pages |
-| `docs/` | Architecture, master prompt | |
-| `tests/` | pytest: tariff, twin, API endpoints, MCP tools (18) · node: browser logic + heat-safety rules (13) | 31 passing |
+| Web app | `web/app/` | Plain HTML, CSS and JavaScript, no build step. Hosted on Vercel (root directory `web/app`). Security headers and a content security policy in `vercel.json`. |
+| Calculation engine | `shared/energy.js` | One file for tariffs, bills, slab warning, prepaid balance, what-if, solar, weather tips and the challenge. Copied to `web/app/energy.js` and `supabase/functions/agent/energy.js`; a test fails if the copies differ. |
+| Database | Supabase (Postgres, Singapore) · `supabase/migrations/20261208_v2_*.sql` | Profiles, meters, appliances, readings, recharges, tariffs, weather cache, solar assumptions, challenges. Row-level security on every table: a user can only reach their own rows. |
+| `account` Edge Function | `supabase/functions/account/` | Checks the username and password rules and creates the login. |
+| `weather` Edge Function | `supabase/functions/weather/` | Open-Meteo geocoding and forecast, cached per upazila. |
+| `ocr-meter` Edge Function | `supabase/functions/ocr-meter/` | Gemini vision reads the meter photo (kWh register or prepaid balance) into strict JSON. Daily limits per network address and overall. |
+| `agent` Edge Function | `supabase/functions/agent/` | Cerebras `gpt-oss-120b` with tool calling; Gemini takes over if Cerebras fails. Reads data with the user's own token, so row-level security applies. 60 questions a day per user, 2,000 overall. Chat is not stored. |
+| Knowledge base | `knowledge/`, `rag/`, `supabase/functions/embed-chunks/` | 5 documents, 28 chunks, hybrid search (keywords and embeddings) with a small knowledge graph. 15 of 15 test questions find the right chunk in the top 3. |
 
-## Quick start
-```bash
-python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
-pip install -r api/requirements.txt -r mcp/requirements.txt pytest
-cp .env.example .env                                    # fill in your keys
-pytest -q                                               # 18 Python tests
-node --test tests/logic.test.js                         # 13 JS tests (same tariff checks + safety rules)
-cd api && uvicorn main:app --reload --port 8000         # open http://localhost:8000/docs
-```
+Keys: the browser only has the Supabase publishable key (`web/app/config.js`), which is safe with row-level security. Model keys and the service role key live in Supabase secrets, never in the repo.
 
-## Real vs simulated
+## Real vs placeholder
 | Part | Status |
 |---|---|
-| Tariff calculator | Real, unit-tested |
-| Meter OCR (Gemini vision) | Live in the demo's Read my meter tab (Supabase Edge Function `ocr-meter`, `gemini-3.5-flash-lite`, photo not stored, daily limits). Tested on 2 real meter photos from a team member's home: the whole-kWh reading matched both times and the decimal digit matched on the retaken second photo; it also picked the correct present reading from a DPDC bill. Small test — more meters, lighting and angles before the final. |
-| Coach retrieval (hybrid RAG + knowledge graph) | Real, live in Supabase; answer generation waits for a Gemini key |
-| Bill redaction (local Ollama) | Written; not yet run |
-| Demo household "Rina" | Simulated |
-| Heat-safety rules | Real, unit-tested (JS) |
-| Peak Hour Hero | Preview in the demo (safety rules + saving range); photo verification planned for the final |
-| Area MW totals | Simulated |
+| Home tariff (BERC, June 2026: lifeline, six slabs, 5% VAT) | Real, unit-tested |
+| Business, industry and agriculture tariffs | **Placeholders**, marked unverified in the app and by the agent; to be replaced with sourced BERC rates |
+| Solar: sun hours (about 4.5 kWh/m² a day) | Sourced |
+| Solar: cost per kW (Tk 70,000) | **Unverified estimate** for small home systems; the app says so. The Tk 10.50 per unit buy-back for battery-backed systems is mentioned but not counted. |
+| Evening peak 7 to 11 PM | From IEEFA, in the knowledge base |
+| Weather | Real (Open-Meteo forecast) |
+| Meter reading from a photo | Real. Tested on 2 photos of real meters and 1 DPDC bill; more meters, lighting and angles to test. |
+| Energy agent | Real, tested in English and Bangla against hand-checked engine figures |
+| Appliance watts and hours | Typical values from the catalog; users can change them |
+
+## Run it
+```bash
+node --test tests/logic.test.js tests/energy.test.js     # 44 JavaScript tests (engine, tariff, safety rules, copies equal)
+python -m venv .venv && source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r api/requirements.txt -r mcp/requirements.txt pytest
+pytest -q                                                # 18 Python tests (first prototype's API and MCP server)
+```
+To run the web app locally, serve `web/app/` with any static server (for example `npx serve web/app`). It talks to the live Supabase project.
+
+## First prototype (November 2026)
+Kept in the repo; not used by the live app.
+| Path | What it does |
+|---|---|
+| `web/` | First public prototype on GitHub Pages: simulated household "Rina", Slab Guard, home twin, Ask the coach |
+| `api/` | FastAPI: tariff, home twin, Slab Guard forecast, meter OCR endpoint |
+| `mcp/server.py` | `bill-bachao-mcp`: read-only tools over stdio or Streamable HTTP |
+| `local/redactor.py` | Removes personal data from bill photos on the team laptop (Tesseract + Ollama). Written, not yet run. |
+| `supabase/functions/coach/` | Hybrid-search coach used by the first prototype |
+| `scripts/seed_demo.py`, `db/schema.sql` | Simulated readings and the first schema |
+
+## Known limits
+- Anonymous sign-ins have no CAPTCHA yet; daily limits on the Edge Functions cap abuse for now.
+- The agent's free model tier allows about 30 requests a minute; it waits and retries once when it hits that.
+- Meter reading has only been tested on a few photos.
 
 ## Team JU_Segfault (Jahangirnagar University)
 | Member | GitHub |
@@ -53,4 +85,4 @@ cd api && uvicorn main:app --reload --port 8000         # open http://localhost:
 | Provat Das | [@Provat84](https://github.com/Provat84) |
 
 ## AI tooling disclosure
-Starter code drafted with an AI assistant (Claude) and reviewed and tested by the team. Rules files: `.cursor/rules`. The one-line chunk contexts in `rag/context_lines.json` and the knowledge graph were drafted with Claude and checked by the team.
+Code drafted with an AI assistant (Claude) and reviewed and tested by the team. Rules files: `.cursor/rules`. The one-line chunk contexts in `rag/context_lines.json` and the knowledge graph were drafted with Claude and checked by the team. In the app, the energy agent uses Cerebras (`gpt-oss-120b`) with Gemini as a backup, and meter reading uses Gemini vision.
