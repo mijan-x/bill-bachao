@@ -67,6 +67,7 @@ body:has(#app:not([hidden])){display:block}
 .shell{min-height:100vh;padding-bottom:84px}
 .side{display:none}
 .content{width:100%;min-width:0;max-width:1180px;margin:0 auto;padding:20px 18px 24px;display:flex;flex-direction:column;gap:18px}
+.content>section:not([hidden]){display:flex;flex-direction:column;gap:18px;min-width:0}
 .topline{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
 .h-page{font-size:26px;letter-spacing:-.02em;margin:0}
 .sub{color:var(--text-2);font-size:13px;margin:4px 0 0}
@@ -139,7 +140,8 @@ body:has(#app:not([hidden])){display:block}
 
 /* ---------- dashboard ---------- */
 .dash-grid{display:grid;grid-template-columns:1fr;gap:18px}
-@media (min-width:760px){.dash-grid{grid-template-columns:1.5fr 1fr}}
+@media (min-width:760px){.dash-grid{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);align-items:start}}
+.dash-grid>*{min-width:0}
 .meter-card{gap:14px}
 .eyebrow{font-size:11px;font-weight:500;letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
 .big{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
@@ -181,7 +183,7 @@ body:has(#app:not([hidden])){display:block}
 
 /* ---------- meter editor ---------- */
 .meter-grid{display:grid;grid-template-columns:1fr;gap:18px}
-@media (min-width:760px){.meter-grid{grid-template-columns:1fr 1.2fr;align-items:start}}
+@media (min-width:760px){.meter-grid{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);align-items:start}}
 .col{display:flex;flex-direction:column;gap:18px}
 .lbl{font-size:12px;font-weight:500;color:var(--text-2)}
 .seg{display:grid;grid-template-columns:1fr 1fr;background:var(--bg-surface);border:1px solid var(--border);border-radius:16px;padding:4px;gap:4px}
@@ -220,7 +222,8 @@ body:has(#app:not([hidden])){display:block}
 
 /* ---------- weather and challenge ---------- */
 .today-grid{display:grid;grid-template-columns:1fr;gap:18px;align-items:start}
-@media (min-width:760px){.today-grid{grid-template-columns:1fr 1fr}}
+@media (min-width:760px){.today-grid{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}}
+.today-grid>*{min-width:0}
 #d-weather{background:rgba(37,99,235,.06)}
 .wx{display:flex;gap:14px;align-items:center}
 .wx .ic{width:48px;height:48px;border-radius:14px;background:rgba(37,99,235,.14);display:grid;place-items:center;font-size:24px;flex:none}
@@ -243,7 +246,7 @@ body:has(#app:not([hidden])){display:block}
 .inline-sel{flex-direction:row;align-items:center;gap:8px}
 .inline-sel select{width:auto;padding:10px 14px}
 .solar-grid{display:grid;grid-template-columns:1fr;gap:18px;align-items:start}
-@media (min-width:760px){.solar-grid{grid-template-columns:1.4fr 1fr}}
+@media (min-width:760px){.solar-grid{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}}
 .sol-hero{border:1.5px solid var(--green)}
 .sol-hero .big b{font-size:72px;color:var(--green)}
 .metrics{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
