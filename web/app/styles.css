@@ -45,6 +45,7 @@ input:focus,select:focus{border-color:var(--amber);background:#fff}
 .ok:empty{display:none}
 details summary::-webkit-details-marker{display:none}
 details summary{list-style:none}
+.hero{display:flex;flex-direction:column;gap:18px}
 
 /* ---------- signed-in shell ---------- */
 body:has(#app:not([hidden])){display:block}
@@ -62,27 +63,60 @@ body:has(#app:not([hidden])){display:block}
 .tabbar button span{font-size:11px;font-weight:500}
 .tabbar button.on{color:var(--text)}
 .tabbar button.on span{color:#B45309;font-weight:700}
-@media (min-width:960px){
-  .shell{display:grid;grid-template-columns:260px 1fr;padding-bottom:0}
+/* Wider than a phone: a side navigation replaces the bottom tab bar.
+   700 to 1099 px (tablets, narrow windows, side panes): a slim rail with icons and short labels.
+   1100 px and up: the full sidebar. */
+@media (min-width:700px){
+  .shell{display:grid;grid-template-columns:92px 1fr;padding-bottom:0}
   .tabbar,.mbrand{display:none}
-  .side{display:flex;flex-direction:column;gap:6px;background:var(--bg-surface);border-right:1px solid var(--border);padding:28px 20px;position:sticky;top:0;height:100vh}
-  .side .brand{padding:0 8px 22px}
+  .side{display:flex;flex-direction:column;gap:6px;background:var(--bg-surface);border-right:1px solid var(--border);padding:20px 10px;position:sticky;top:0;height:100vh;overflow-y:auto}
+  .side .brand{font-size:0;justify-content:center;padding:0 0 18px}
   .sidenav{display:flex;flex-direction:column;gap:4px}
-  .nav-i{display:flex;gap:12px;align-items:center;background:none;border:0;font:inherit;font-size:14px;font-weight:500;color:var(--text-2);padding:12px 14px;border-radius:14px;cursor:pointer;text-align:left}
-  .nav-i.on{background:rgba(245,158,11,.14);color:var(--text);font-weight:600}
+  .nav-i{display:flex;flex-direction:column;gap:4px;align-items:center;background:none;border:0;font:inherit;font-size:20px;color:var(--text-2);padding:10px 4px;border-radius:14px;cursor:pointer;text-align:center}
+  .nav-i span{font-size:11px;font-weight:500;line-height:1.2}
+  .nav-i.on{background:rgba(245,158,11,.14);color:var(--text)}
+  .nav-i.on span{font-weight:700}
+  .privacy{display:none}
+  .me{display:flex;justify-content:center;padding-top:10px}
+  .me div{display:none}
+  .avatar{width:36px;height:36px;border-radius:50%;background:rgba(37,99,235,.14);color:var(--blue);font-weight:700;display:grid;place-items:center}
+  .content{padding:28px 28px 32px}
+  .h-page{font-size:28px}
+}
+@media (min-width:1100px){
+  .shell{grid-template-columns:248px 1fr}
+  .side{padding:28px 18px}
+  .side .brand{font-size:19px;justify-content:flex-start;padding:0 8px 22px}
+  .nav-i{flex-direction:row;gap:12px;font-size:16px;padding:12px 14px;text-align:left}
+  .nav-i span{font-size:14px}
+  .nav-i.on span{font-weight:600}
   .privacy{background:var(--bg-elevated);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:4px;font-size:12px}
   .privacy span{color:var(--text-2);font-size:11px;line-height:1.45}
-  .me{display:flex;gap:10px;align-items:center;padding:10px 6px 0}
+  .me{gap:10px;align-items:center;justify-content:flex-start;padding:10px 6px 0}
   .me div{display:flex;flex-direction:column;font-size:13px}
   .me span:not(.avatar){color:var(--muted);font-size:11px}
-  .avatar{width:36px;height:36px;border-radius:50%;background:rgba(37,99,235,.14);color:var(--blue);font-weight:700;display:grid;place-items:center}
   .content{padding:32px 40px}
-  .h-page{font-size:28px}
+}
+
+/* ---------- sign up / log in on wider screens: pitch on the left, form on the right ---------- */
+@media (min-width:900px){
+  body:has(#auth:not([hidden])){align-items:center}
+  .screen{max-width:1080px;min-height:100vh;justify-content:center;padding:48px 48px}
+  .screen>.brand{position:absolute;top:36px;left:48px}
+  .auth-cols{display:grid!important;grid-template-columns:1fr minmax(380px,440px);column-gap:72px;row-gap:8px;align-items:center}
+  .auth-cols .hero{display:flex;flex-direction:column;gap:20px}
+  .auth-cols h1{font-size:56px}
+  .auth-cols .lead{font-size:17px;max-width:480px}
+  .auth-cols form{grid-column:2;grid-row:1}
+  .auth-cols .link{grid-column:2;grid-row:2}
+  #v-login{width:100%;max-width:440px;margin:0 auto}
+  .glow.a{width:420px;height:420px}
+  .glow.g{width:380px;height:380px;top:260px;right:-60px}
 }
 
 /* ---------- dashboard ---------- */
 .dash-grid{display:grid;grid-template-columns:1fr;gap:18px}
-@media (min-width:960px){.dash-grid{grid-template-columns:1.5fr 1fr}}
+@media (min-width:760px){.dash-grid{grid-template-columns:1.5fr 1fr}}
 .meter-card{gap:14px}
 .eyebrow{font-size:11px;font-weight:500;letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
 .big{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
@@ -124,7 +158,7 @@ body:has(#app:not([hidden])){display:block}
 
 /* ---------- meter editor ---------- */
 .meter-grid{display:grid;grid-template-columns:1fr;gap:18px}
-@media (min-width:960px){.meter-grid{grid-template-columns:1fr 1.2fr;align-items:start}}
+@media (min-width:760px){.meter-grid{grid-template-columns:1fr 1.2fr;align-items:start}}
 .col{display:flex;flex-direction:column;gap:18px}
 .lbl{font-size:12px;font-weight:500;color:var(--text-2)}
 .seg{display:grid;grid-template-columns:1fr 1fr;background:var(--bg-surface);border:1px solid var(--border);border-radius:16px;padding:4px;gap:4px}
@@ -163,7 +197,7 @@ body:has(#app:not([hidden])){display:block}
 
 /* ---------- weather and challenge ---------- */
 .today-grid{display:grid;grid-template-columns:1fr;gap:18px;align-items:start}
-@media (min-width:960px){.today-grid{grid-template-columns:1fr 1fr}}
+@media (min-width:760px){.today-grid{grid-template-columns:1fr 1fr}}
 #d-weather{background:rgba(37,99,235,.06)}
 .wx{display:flex;gap:14px;align-items:center}
 .wx .ic{width:48px;height:48px;border-radius:14px;background:rgba(37,99,235,.14);display:grid;place-items:center;font-size:24px;flex:none}
@@ -186,7 +220,7 @@ body:has(#app:not([hidden])){display:block}
 .inline-sel{flex-direction:row;align-items:center;gap:8px}
 .inline-sel select{width:auto;padding:10px 14px}
 .solar-grid{display:grid;grid-template-columns:1fr;gap:18px;align-items:start}
-@media (min-width:960px){.solar-grid{grid-template-columns:1.4fr 1fr}}
+@media (min-width:760px){.solar-grid{grid-template-columns:1.4fr 1fr}}
 .sol-hero{border:1.5px solid var(--green)}
 .sol-hero .big b{font-size:72px;color:var(--green)}
 .metrics{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
