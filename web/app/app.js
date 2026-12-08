@@ -14,6 +14,8 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
 const isoLocal = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const CAT_LABEL = { home: "Home", business: "Business", industry: "Industry", agriculture: "Agriculture" };
 const catL = (c) => (isBn() ? T(c) : CAT_LABEL[c]);
+// The app's default meter names follow the language; names the user typed stay as typed.
+const ml = (label) => (label === "Home meter" || label === "Shop meter" ? T(label) : label);
 const COLORS = ["#F59E0B", "#2563EB", "#0E9F6E", "#93B4F5", "var(--chart-rest)"];
 window.__i18nMissing = missing; // for checking translations from the console
 
@@ -226,7 +228,7 @@ function donut(shares, total) {
 
 function meterCard(m) {
   const x = meterMath(m);
-  const head = `<div class="row"><span class="eyebrow">${esc(m.label)} · ${esc(T(m.billing))} · ${esc(catL(m.category))}</span>${x.t && !x.t.verified ? `<span class="pill gray" title="${esc(T("This category's rates are placeholders until checked against a real bill"))}">${esc(T("Rates not verified"))}</span>` : ""}</div>`;
+  const head = `<div class="row"><span class="eyebrow">${esc(ml(m.label))} · ${esc(T(m.billing))} · ${esc(catL(m.category))}</span>${x.t && !x.t.verified ? `<span class="pill gray" title="${esc(T("This category's rates are placeholders until checked against a real bill"))}">${esc(T("Rates not verified"))}</span>` : ""}</div>`;
   let main = "";
   if (!x.list.length) {
     main = `<div class="note amber">${esc(T("⚠️ No appliances yet. Add them so we can estimate your use."))}</div>`;
@@ -271,7 +273,7 @@ function meterCard(m) {
     ? `<div class="stats"><div class="stat"><b>${n1(x.actual.perDay)}</b><span>${T("kWh a day (meter)")}</span></div><div class="stat"><b>${n0(x.actual.projected)}</b><span>${T("kWh this month (projected)")}</span></div><div class="stat"><b>${digits(x.evening)}%</b><span>${T("evening use (appliances)")}</span></div></div>`
     : `<div class="stats"><div class="stat"><b>${n1(x.day)}</b><span>${T("kWh a day (estimate)")}</span></div><div class="stat"><b>${n0(x.month)}</b><span>${T("kWh a month")}</span></div><div class="stat"><b>${digits(x.evening)}%</b><span>${T("evening use")}</span></div></div>`;
   const idea = x.idea ? `<div class="note blue">💡 <span><b>${T("Easiest saving:")}</b> ${T("run your {x} one hour less a day. That saves about {k} kWh a day, or Tk {t} a month.", { x: esc(appl(x.idea.name)), k: kwhS(x.idea.dailyKwhSaved), t: n0(x.idea.monthlyTkSaved) })}</span></div>` : "";
-  const where = x.list.length ? `<div class="card"><h2>${T("Where {m}'s electricity goes", { m: esc(m.label) })}</h2>${donut(x.shares, x.month)}</div>` : "";
+  const where = x.list.length ? `<div class="card"><h2>${T("Where {m}'s electricity goes", { m: esc(ml(m.label)) })}</h2>${donut(x.shares, x.month)}</div>` : "";
   return `<div class="card meter-card">${head}${main}${stats}${idea}<div class="cardrow"><button class="btn" type="button" data-read="${m.id}">${T("📷 Read meter")}</button><button class="btn ghost" type="button" data-edit="${m.id}">${T("Edit meter")}</button></div></div>${where}`;
 }
 
@@ -378,7 +380,7 @@ function draftFrom(m) {
 
 function openEditor(m) {
   S.editing = draftFrom(m);
-  S.editingName = m?.label ?? null;
+  S.editingName = m ? ml(m.label) : null;
   editorTitle();
   $("m-label").value = S.editing.label; $("m-kw").value = S.editing.kw; $("m-balance").value = "";
   $("m-delete").hidden = !m; $("m-delete").dataset.sure = ""; $("m-delete").textContent = T("Delete this meter");
@@ -512,7 +514,7 @@ function openRead(meterId) {
 }
 function readOptions() {
   const sel = $("r-meter"), cur = sel.value;
-  sel.innerHTML = S.meters.map((m) => `<option value="${m.id}">${esc(m.label)} · ${esc(T(m.billing))}</option>`).join("");
+  sel.innerHTML = S.meters.map((m) => `<option value="${m.id}">${esc(ml(m.label))} · ${esc(T(m.billing))}</option>`).join("");
   if (cur && S.meters.some((m) => m.id === cur)) sel.value = cur;
 }
 function resetRead() {
@@ -528,7 +530,7 @@ function renderReadMeter() {
   const x = meterMath(m);
   $("r-last").textContent = x.lastKwh ? T("Last reading: {k} kWh on {d}.", { k: n1(x.lastKwh.kwh), d: fmtDate(isoLocal(x.lastKwh.at)) }) : T("This is the first reading for this meter.");
   const rows = x.readings.slice(0, 6).map((r) => `<div><span>${fmtDate(isoLocal(r.at))} · ${T(r.source === "photo" ? "📷 photo" : "✍️ typed")}</span><b>${[r.kwh != null ? T("{n} kWh", { n: n1(r.kwh) }) : "", r.balance != null ? T("Tk {n}", { n: n0(r.balance) }) : ""].filter(Boolean).join(" · ")}<button type="button" class="x" data-del-reading="${r.id}" aria-label="${esc(T("Remove this reading"))}">×</button></b></div>`).join("");
-  $("r-history").innerHTML = `<h2>${T("Recent readings")}</h2>${rows ? `<div class="hist">${rows}</div>` : `<div class="empty">${T("No readings yet for {m}.", { m: esc(m.label) })}</div>`}
+  $("r-history").innerHTML = `<h2>${T("Recent readings")}</h2>${rows ? `<div class="hist">${rows}</div>` : `<div class="empty">${T("No readings yet for {m}.", { m: esc(ml(m.label)) })}</div>`}
     ${x.usage.perDay != null ? `<p class="hint">${T("Real use from readings: {k} over {d} days.", { k: `<b>${T("{n} kWh a day", { n: n1(x.usage.perDay) })}</b>`, d: n1(x.usage.spanDays) })}</p>` : ""}
     ${x.usage.dropped ? `<div class="note red">⚠️ <span>${T("A reading is lower than an earlier one, so daily use can't be worked out. Remove the wrong reading with ×. If the meter was replaced, remove the old readings.")}</span></div>` : ""}`;
 }
@@ -614,7 +616,7 @@ $("f-reading").addEventListener("submit", async (e) => {
 function openSolar() {
   if (!S.meters.length) return openEditor(null);
   const sel = $("sol-meter"), prev = sel.value;
-  sel.innerHTML = S.meters.map((m) => `<option value="${m.id}">${esc(m.label)}</option>`).join("");
+  sel.innerHTML = S.meters.map((m) => `<option value="${m.id}">${esc(ml(m.label))}</option>`).join("");
   if (prev && S.meters.some((m) => m.id === prev)) sel.value = prev;
   renderSolar(); if ($("v-solar").hidden) showApp("v-solar");
 }
@@ -636,7 +638,7 @@ function renderSolar() {
     <div class="col">
       <div class="card sol-hero">
         <span class="eyebrow" style="text-transform:none;letter-spacing:.02em">${T("A {k} kW rooftop system could cover", { k: n1(p.kw) })}</span>
-        <div class="big"><b>${digits(p.coverage)}%</b><span class="unit">${T("of {m}'s electricity use", { m: esc(m.label) })}<br>${T("({a} of {b} kWh a month)", { a: n0(p.usedMonthKwh), b: n0(monthKwh) })}</span></div>
+        <div class="big"><b>${digits(p.coverage)}%</b><span class="unit">${T("of {m}'s electricity use", { m: esc(ml(m.label)) })}<br>${T("({a} of {b} kWh a month)", { a: n0(p.usedMonthKwh), b: n0(monthKwh) })}</span></div>
         <div class="metrics">
           <div class="stat"><b>${T("{k} kW", { k: n1(p.kw) })}</b><span>${T("system size")}</span></div>
           <div class="stat"><b>${T("Tk {n}", { n: n0(p.monthlyTkSaved) })}</b><span>${T("saved a month")}</span></div>

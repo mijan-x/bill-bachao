@@ -243,7 +243,7 @@ const BN = {
   // meter editor
   "Set up your meter": "আপনার মিটার সেট করুন", "Edit {m}": "{m} সম্পাদনা",
   "We estimate your use from your appliances. Meter photos make it exact later.": "আপনার যন্ত্রপাতি থেকে আমরা ব্যবহার অনুমান করি। পরে মিটারের ছবি দিলে হিসাব একদম সঠিক হয়।",
-  "Meter name": "মিটারের নাম", "Home meter": "বাসার মিটার", "Billing": "বিলিং", "Prepaid": "প্রিপেইড", "Postpaid": "পোস্টপেইড",
+  "Meter name": "মিটারের নাম", "Home meter": "বাসার মিটার", "Shop meter": "দোকানের মিটার", "Billing": "বিলিং", "Prepaid": "প্রিপেইড", "Postpaid": "পোস্টপেইড",
   "Category": "ধরন", "🏠 Home": "🏠 বাসা", "🏪 Business": "🏪 ব্যবসা", "🏭 Industry": "🏭 শিল্প", "🌾 Agriculture": "🌾 কৃষি",
   "Sanctioned load (kW)": "অনুমোদিত লোড (কিলোওয়াট)", "Current balance (Tk)": "বর্তমান ব্যালেন্স (টাকা)",
   "Sanctioned load is printed on your bill. Leave it empty if you don't know.": "অনুমোদিত লোড আপনার বিলে লেখা থাকে। না জানলে খালি রাখুন।",
