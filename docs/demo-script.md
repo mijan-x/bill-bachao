@@ -10,6 +10,7 @@ Open it on a phone and mirror the screen, or use a laptop with the browser windo
 - [ ] Enter two home readings a few days apart (Read my meter → Type the numbers instead) so the dashboard uses measured use and shows the slab warning. Add a shop recharge and a balance reading.
 - [ ] Have a clear photo of a real meter display on the phone for the live reading.
 - [ ] Open the agent once and ask one question, so the first answer in front of the judges is not the slowest.
+- [ ] On the demo device: allow the microphone for the site once, and check that a Bangla voice is installed (the agent shows a note if not).
 - [ ] Backup: a screen recording of this whole script, and the screenshots in `docs/screenshots/`.
 
 ## The script
@@ -23,7 +24,7 @@ Open it on a phone and mirror the screen, or use a laptop with the browser windo
 | 1:25 | Dashboard, lower part | "Weather for your own upazila turns into tips. On a cool day the AC can rest; in dangerous heat we never tell anyone to cut cooling." | Scroll to the weather card. |
 | 1:40 | Tonight's challenge | "From 7 to 11 PM the whole grid peaks. Tonight's challenge is built from this home's own appliances: run the pump after 11, lights off in empty rooms." | Tick two actions → Join tonight. |
 | 2:00 | Go solar | "Would rooftop solar pay off? For this home: 1 kW covers about a quarter of the use, saves about Tk 850 a month, and pays back in under 7 years. We flag that the cost per kW is still an estimate." | Open Go solar; point at the payback chart. |
-| 2:20 | Energy agent | "And you can just ask, in Bangla." | Tap the chip আমার বিল কীভাবে কমাবো? and wait for the table. |
+| 2:20 | Energy agent | "And you can just ask, in Bangla, even by voice." | Switch the app to বাংলা (top right), tap 🎤 and ask "আমার বিল কীভাবে কমাবো?". The answer is read aloud. |
 | 2:40 | Energy agent | "Every number here came from the same tested engine, not from the AI's imagination. If the AI tries to add things up itself, the engine gives it the exact figure instead." | Point at the tool chips above the answer. |
 | 2:50 | Close | "Bill Bachao: see the bill coming, cut it, and move use out of the evening peak. Built by Team JU_Segfault." | |
 
