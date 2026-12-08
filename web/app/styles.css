@@ -99,17 +99,25 @@ body:has(#app:not([hidden])){display:block}
 }
 
 /* ---------- sign up / log in on wider screens: pitch on the left, form on the right ---------- */
-@media (min-width:900px){
-  body:has(#auth:not([hidden])){align-items:center}
-  .screen{max-width:1080px;min-height:100vh;justify-content:center;padding:48px 48px}
-  .screen>.brand{position:absolute;top:36px;left:48px}
-  .auth-cols{display:grid!important;grid-template-columns:1fr minmax(380px,440px);column-gap:72px;row-gap:8px;align-items:center}
-  .auth-cols .hero{display:flex;flex-direction:column;gap:20px}
-  .auth-cols h1{font-size:56px}
-  .auth-cols .lead{font-size:17px;max-width:480px}
+@media (min-width:700px){
+  body:has(#auth:not([hidden])){align-items:center;overflow-x:hidden}
+  .screen{max-width:1080px;min-height:100vh;justify-content:center;padding:96px 32px 48px;overflow:visible}
+  .screen>.brand{position:absolute;top:32px;left:32px}
+  .auth-cols{display:grid!important;grid-template-columns:1fr minmax(320px,440px);column-gap:32px;row-gap:8px;align-items:center}
+  .auth-cols .hero{gap:18px}
+  .auth-cols h1{font-size:38px}
+  .auth-cols .lead{max-width:480px}
   .auth-cols form{grid-column:2;grid-row:1}
   .auth-cols .link{grid-column:2;grid-row:2}
   #v-login{width:100%;max-width:440px;margin:0 auto}
+}
+@media (min-width:1000px){
+  .screen{padding:48px}
+  .screen>.brand{top:36px;left:48px}
+  .auth-cols{column-gap:72px}
+  .auth-cols .hero{gap:20px}
+  .auth-cols h1{font-size:56px}
+  .auth-cols .lead{font-size:17px}
   .glow.a{width:420px;height:420px}
   .glow.g{width:380px;height:380px;top:260px;right:-60px}
 }
