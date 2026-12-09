@@ -319,8 +319,7 @@ label.chk input{width:auto;margin-top:2px;accent-color:var(--green)}
 @media (prefers-reduced-motion:reduce){.mic.on{animation:none}}
 .voice{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;background:var(--bg-elevated);border-radius:16px;padding:10px 14px;font-size:13px}
 .voice .vt{font-size:13px}
-.vsel{flex-direction:row;align-items:center;gap:8px;font-size:12px}
-.vsel select{width:auto;padding:7px 10px;font-size:13px;background:var(--bg-surface)}
+.vhint{color:var(--text-2);font-size:12px}
 .vchk{flex-direction:row;align-items:center;gap:8px;font-size:13px;color:var(--text);cursor:pointer}
 .vchk input{width:18px;height:18px;accent-color:var(--amber);padding:0}
 .vstatus{color:var(--blue);font-weight:600;min-height:0}

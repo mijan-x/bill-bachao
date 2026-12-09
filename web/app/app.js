@@ -904,13 +904,16 @@ $("ag-log").addEventListener("click", (e) => {
   if (V.speaking === i) stopSpeaking(); else speak(i);
 });
 
-// ---------------------------------------------------------------- voice (browser speech: Web Speech API)
-// Input: SpeechRecognition (Chrome, Edge, Safari). Output: speechSynthesis (all modern browsers; Bangla needs a Bangla voice on the device).
+// ---------------------------------------------------------------- voice
+// Input: the mic records one question; the `transcribe` function turns it into text and detects the language itself
+// (Bangla, English, or both mixed: Banglish), so there is no language to pick. Recording stops after a short silence.
+// Fallback when recording or the server is not available: the browser's own SpeechRecognition in the app's language.
+// Output: speechSynthesis (all modern browsers; Bangla needs a Bangla voice on the device).
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const TTS = "speechSynthesis" in window ? window.speechSynthesis : null;
-const V = { rec: null, listening: false, err: null, speaking: null, autoread: false, vlang: null };
-try { V.autoread = localStorage.getItem("bb-autoread") === "1"; V.vlang = localStorage.getItem("bb-vlang"); } catch { /* storage blocked */ }
-const vLang = () => V.vlang || (isBn() ? "bn-BD" : "en-US");
+const CAN_REC = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
+const V = { rec: null, listening: false, busy: false, err: null, speaking: null, autoread: false, serverOff: false };
+try { V.autoread = localStorage.getItem("bb-autoread") === "1"; localStorage.removeItem("bb-vlang"); } catch { /* storage blocked */ }
 const VERR = {
   "not-allowed": "Microphone access is blocked. Allow it from the lock icon in the address bar.",
   "service-not-allowed": "Microphone access is blocked. Allow it from the lock icon in the address bar.",
@@ -920,30 +923,95 @@ const VERR = {
   "language-not-supported": "This browser can't listen in this language. Try Chrome.",
 };
 const vStatus = (t) => ($("ag-vstatus").textContent = t || "");
+const canListen = () => CAN_REC || !!SR;
 
 function voiceUI() {
   const mic = $("ag-mic");
   mic.classList.toggle("on", V.listening);
-  mic.disabled = !SR;
-  const micLabel = T(!SR ? "Voice input works in Chrome, Edge and Safari. Type your question here." : V.listening ? "Stop listening" : "Speak your question");
+  mic.disabled = !canListen() || V.busy;
+  const micLabel = T(!canListen() ? "Voice input works in Chrome, Edge and Safari. Type your question here." : V.listening ? "Stop listening" : "Speak your question");
   mic.title = micLabel; mic.setAttribute("aria-label", micLabel);
-  mic.textContent = V.listening ? "⏹" : "🎤";
-  $("ag-vlang").value = vLang();
+  mic.textContent = V.busy ? "…" : V.listening ? "⏹" : "🎤";
   $("ag-auto").checked = V.autoread;
   $("ag-auto").disabled = !TTS;
   // A note when Bangla answers can't be spoken on this device.
   let note = "";
   if (!TTS) note = T("This browser can't read answers aloud.");
-  else if (vLang().startsWith("bn") && TTS.getVoices().length && !pickVoice("bn")) note = T("This device has no Bangla voice, so Bangla answers may not be read aloud. On Android, install Google Text-to-speech; on Windows, add the Bangla speech pack.");
+  else if (isBn() && TTS.getVoices().length && !pickVoice("bn")) note = T("This device has no Bangla voice, so Bangla answers may not be read aloud. On Android, install Google Text-to-speech; on Windows, add the Bangla speech pack.");
   $("ag-vnote").textContent = note;
 }
-function stopListening() { if (V.listening) { try { V.rec?.abort(); } catch { /* already stopped */ } } }
+function stopListening() {
+  if (!V.listening) return;
+  if (V.rec instanceof MediaRecorder) { V.cancel = true; try { V.rec.stop(); } catch { /* already stopped */ } }
+  else { try { V.rec?.abort(); } catch { /* already stopped */ } }
+}
 function listen() {
-  if (!SR) return vStatus(T("Voice input works in Chrome, Edge and Safari. Type your question here."));
-  if (V.listening) { V.rec?.stop(); return; }
+  if (V.busy) return;
+  if (V.listening) { if (V.rec instanceof MediaRecorder) V.rec.stop(); else V.rec?.stop(); return; }
   stopSpeaking();
+  if (CAN_REC && !V.serverOff) record(); else listenBrowser();
+}
+
+// Records until 1.5 s of silence after speech (or 30 s, or a tap), then sends the clip for transcription.
+async function record() {
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } }); }
+  catch (e) { return vStatus(T(VERR[e?.name === "NotAllowedError" || e?.name === "SecurityError" ? "not-allowed" : "audio-capture"])); }
+  const type = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"].find((t) => MediaRecorder.isTypeSupported?.(t)) || "";
+  let rec;
+  try { rec = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 32000 } : undefined); }
+  catch { stream.getTracks().forEach((t) => t.stop()); return listenBrowser(); }
+  const chunks = []; let heard = false, ctx = null, raf = 0;
+  V.rec = rec; V.cancel = false; V.err = null;
+  rec.ondataavailable = (e) => { if (e.data?.size) chunks.push(e.data); };
+  rec.onstop = async () => {
+    cancelAnimationFrame(raf); stream.getTracks().forEach((t) => t.stop()); try { ctx?.close(); } catch { /* */ }
+    V.listening = false; voiceUI();
+    if (V.cancel) return vStatus("");
+    const blob = new Blob(chunks, { type: (rec.mimeType || type || "audio/webm").split(";")[0] });
+    if (!heard || blob.size < 1200) return vStatus(T(VERR["no-speech"]));
+    await transcribe(blob);
+  };
+  rec.start(250);
+  V.listening = true; voiceUI(); vStatus(T("Listening… speak in Bangla, English or both"));
+  // Silence detection on the mic level.
+  try {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === "suspended") await ctx.resume().catch(() => {});
+    const an = ctx.createAnalyser(); an.fftSize = 1024; ctx.createMediaStreamSource(stream).connect(an);
+    const buf = new Float32Array(an.fftSize), t0 = performance.now(); let quiet = t0;
+    const tick = () => {
+      if (rec.state !== "recording") return;
+      an.getFloatTimeDomainData(buf);
+      let sum = 0; for (const v of buf) sum += v * v;
+      const rms = Math.sqrt(sum / buf.length), now = performance.now();
+      if (rms > 0.02) { heard = true; quiet = now; }
+      if ((heard && now - quiet > 1500) || (!heard && now - t0 > 8000) || now - t0 > 30000) { rec.stop(); return; }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+  } catch { heard = true; setTimeout(() => rec.state === "recording" && rec.stop(), 15000); }
+}
+async function transcribe(blob) {
+  V.busy = true; voiceUI(); vStatus(T("Understanding your voice…"));
+  try {
+    const fd = new FormData(); fd.append("audio", blob, "question." + (blob.type.includes("mp4") ? "m4a" : blob.type.includes("ogg") ? "ogg" : "webm"));
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) { vStatus(T("Sign in first")); return; }
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/transcribe`, { method: "POST", headers: { apikey: SUPABASE_KEY, authorization: `Bearer ${session.access_token}` }, body: fd });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 503 && SR) { V.serverOff = true; vStatus(T("Tap the mic again to speak.")); return; }
+    if (!r.ok || !j.text) { vStatus(T(j.error || "Voice input stopped. Try again.")); return; }
+    vStatus(""); $("ag-q").value = "";
+    ask(j.text, { voice: true });
+  } catch { vStatus(T(VERR.network)); }
+  finally { V.busy = false; voiceUI(); }
+}
+// Fallback: the browser's own recognizer (one language: the app's).
+function listenBrowser() {
+  if (!SR) return vStatus(T("Voice input works in Chrome, Edge and Safari. Type your question here."));
   const rec = new SR(); V.rec = rec; V.err = null;
-  rec.lang = vLang(); rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+  rec.lang = isBn() ? "bn-BD" : "en-US"; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
   let finalText = "";
   rec.onstart = () => { V.listening = true; voiceUI(); vStatus(T("Listening… speak now")); };
   rec.onresult = (e) => {
@@ -1002,7 +1070,6 @@ function stopSpeaking() {
 }
 $("ag-mic").addEventListener("click", listen);
 $("ag-auto").addEventListener("change", (e) => { V.autoread = e.target.checked; try { localStorage.setItem("bb-autoread", V.autoread ? "1" : "0"); } catch { /* */ } if (!V.autoread) stopSpeaking(); });
-$("ag-vlang").addEventListener("change", (e) => { V.vlang = e.target.value; try { localStorage.setItem("bb-vlang", V.vlang); } catch { /* */ } voiceUI(); });
 TTS?.addEventListener?.("voiceschanged", () => { if (!$("v-agent").hidden) voiceUI(); });
 
 // ---------------------------------------------------------------- language and theme (top-right on every page)

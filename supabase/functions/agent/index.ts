@@ -233,10 +233,11 @@ Deno.serve(async (req) => {
   const c: Ctx = { db, admin, profile: prof.data, meters: meters.data ?? [], tariffs: Object.assign({}, E.TARIFFS, E.tariffsFromRows(tariffs.data ?? [])), solar: solar.data, sources: [] };
   const who_ = `The user is ${prof.data.display_name} in ${prof.data.upazila}, ${prof.data.district}. Their meters: ${c.meters.map((m) => `${m.label} (${m.category}, ${m.billing})`).join("; ") || "none yet"}. Today is ${new Date(Date.now() + 6 * 3600e3).toISOString().slice(0, 10)} (Bangladesh).`;
 
-  // Answer language follows the latest question's script (Bangla block U+0980 to U+09FF), not the model's guess.
+  // Answer language follows the latest question: Bangla script (U+0980 to U+09FF) or mixed speech -> Bangla;
+  // English letters -> English, unless it is Banglish (Bangla written in English letters), which the model recognises -> Bangla.
   const lastQ = history[history.length - 1].content, bangla = /[\u0980-\u09FF]/.test(lastQ);
   const base: any[] = [{ role: "system", content: SYSTEM(who_) }, ...history.slice(0, -1),
-    { role: "user", content: `${lastQ}\n\n(${bangla ? "Answer in Bangla (বাংলা)." : "Answer in English."})` }];
+    { role: "user", content: `${lastQ}\n\n(${bangla ? "Answer in Bangla (বাংলা)." : "Answer in English. But if the question is Banglish (Bangla words written in English letters, e.g. 'amar bill koto'), answer in Bangla (বাংলা)."})` }];
   let messages: any[] = [...base];
   let used: { name: string; args: unknown }[] = [];
   const ps = providers();
