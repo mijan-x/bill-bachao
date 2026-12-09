@@ -153,6 +153,8 @@ const BN = {
   "Could not create the profile": "প্রোফাইল তৈরি করা গেল না", "Could not set the password": "পাসওয়ার্ড সেট করা গেল না", "Sign in first": "আগে লগ ইন করুন",
   "No photo received": "কোনো ছবি পাওয়া যায়নি", "Photo too large (max 6 MB)": "ছবিটি অনেক বড় (সর্বোচ্চ ৬ এমবি)",
   "Upload a JPG, PNG or WEBP photo": "JPG, PNG বা WEBP ছবি দিন",
+  "The AI model could not read this photo. Please retake it.": "এআই মডেল ছবিটি পড়তে পারেনি। আবার ছবি তুলুন।",
+  "Meter reading is not switched on yet (no model key).": "মিটার পড়া এখনও চালু হয়নি (মডেল কী নেই)।",
   "The AI model took too long to read this photo. Please try again.": "ছবিটি পড়তে অনেক সময় লাগছে। আবার চেষ্টা করুন।",
   "The AI reply was not valid JSON; no number is shown. Please retake the photo.": "ছবি থেকে সংখ্যা ঠিকমতো পড়া যায়নি। আবার ছবি তুলুন।",
   "The demo's daily photo limit is reached. Please try again tomorrow.": "আজকের ছবি পড়ার সীমা শেষ। আগামীকাল আবার চেষ্টা করুন।",

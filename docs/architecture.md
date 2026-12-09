@@ -24,5 +24,5 @@ flowchart TD
 | Database schema + RLS | Built (`db/schema.sql`) |
 | Public demo | Built (`web/`, simulated household) |
 | Coach retrieval: contextual chunks, hybrid search (vector + full-text, RRF), knowledge graph | Built, live in Supabase (`rag/`, `supabase/`); 15/15 top-3 and 15/15 first on our test set |
-| Coach answer generation (Gemini, grounded in sources) | Written; switches on when the `GEMINI_API_KEY` secret is set |
+| Coach answer generation (Qwen 3.8 27B on Cerebras, grounded in sources; Gemini backup) | Live |
 | Peak Hour Hero verification, n8n workflows | Planned for the final |

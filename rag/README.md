@@ -12,8 +12,8 @@ flowchart LR
   L --> E[embed-chunks Edge Function<br/>gte-small, 384-dim]
   Q[Question] --> H[coach Edge Function]
   H --> HS[hybrid_search<br/>HNSW vector + GIN full-text<br/>RRF k=60 + graph boost]
-  HS --> A{GEMINI_API_KEY set?}
-  A -- yes --> LLM[Gemini answers only from sources, cites them]
+  HS --> A{Model key set?}
+  A -- yes --> LLM[Qwen 3.8 27B answers only from sources, cites them]
   A -- no --> S[Return ranked sources only]
 ```
 

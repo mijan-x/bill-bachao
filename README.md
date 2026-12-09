@@ -43,8 +43,8 @@ More in `docs/screenshots/`. Demo walkthrough: `docs/demo-script.md`. The screen
 | Database | Supabase (Postgres, Singapore) · `supabase/migrations/20261208_v2_*.sql` | Profiles, meters, appliances, readings, recharges, tariffs, weather cache, solar assumptions, challenges. Row-level security on every table: a user can only reach their own rows. |
 | `account` Edge Function | `supabase/functions/account/` | Checks the username and password rules and creates the login. |
 | `weather` Edge Function | `supabase/functions/weather/` | Open-Meteo geocoding and forecast, cached per upazila. |
-| `ocr-meter` Edge Function | `supabase/functions/ocr-meter/` | Gemini vision reads the meter photo (kWh register or prepaid balance) into strict JSON. Daily limits per network address and overall. |
-| `agent` Edge Function | `supabase/functions/agent/` | Cerebras `gpt-oss-120b` with tool calling; Gemini takes over if Cerebras fails. Reads data with the user's own token, so row-level security applies. 60 questions a day per user, 2,000 overall. Chat is not stored. |
+| `ocr-meter` Edge Function | `supabase/functions/ocr-meter/` | Qwen 3.8 27B (vision, on Cerebras) reads the meter photo (kWh register or prepaid balance) into strict JSON. Daily limits per network address and overall. |
+| `agent` Edge Function | `supabase/functions/agent/` | Qwen 3.8 27B on Cerebras (`qwen-3.8-27b`) with tool calling; Gemini takes over only if Qwen fails. Reads data with the user's own token, so row-level security applies. 60 questions a day per user, 2,000 overall. Chat is not stored. |
 | Knowledge base | `knowledge/`, `rag/`, `supabase/functions/embed-chunks/` | 5 documents, 28 chunks, hybrid search (keywords and embeddings) with a small knowledge graph. 15 of 15 test questions find the right chunk in the top 3. |
 
 Keys: the browser only has the Supabase publishable key (`web/app/config.js`), which is safe with row-level security. Model keys and the service role key live in Supabase secrets, never in the repo.

@@ -1,7 +1,8 @@
 // Bill Bachao meter reader: one photo of an electricity meter display -> strict JSON reading.
-// - Gemini vision with a response schema at temperature 0; the prompt forbids guessing (unreadable -> null).
+// - Qwen 3.8 27B (vision) on Cerebras with a strict JSON schema at temperature 0; the prompt forbids guessing (unreadable -> null).
+//   Gemini is a backup only if Qwen fails and a GEMINI_API_KEY secret exists.
 // - The photo is never stored: only its SHA-256 is returned (for duplicate checks) and a hashed IP is logged for daily caps.
-// - Returns 503 until the GEMINI_API_KEY secret is set, 429 when a daily cap is reached.
+// - Returns 503 when no model key is set, 429 when a daily cap is reached.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { encodeBase64 } from "jsr:@std/encoding@1/base64";
@@ -36,6 +37,15 @@ const SCHEMA = {
   required: ["confidence"],
 };
 
+// Same fields for Qwen (strict JSON schema; null via anyOf, every object closed).
+const num0 = { anyOf: [{ type: "number" }, { type: "null" }] };
+const QSCHEMA = {
+  type: "object", additionalProperties: false, required: ["kwh_cumulative", "balance_tk", "confidence", "notes"],
+  properties: { kwh_cumulative: num0, balance_tk: num0, confidence: { type: "number" }, notes: { anyOf: [{ type: "string" }, { type: "null" }] } },
+};
+// Strip code fences in case a JSON-mode reply wraps the object.
+const parseJson = (t: string) => JSON.parse(t.trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, ""));
+
 async function sha256Hex(data: Uint8Array | string) {
   const buf = typeof data === "string" ? new TextEncoder().encode(data) : data;
   const h = await crypto.subtle.digest("SHA-256", buf);
@@ -58,8 +68,8 @@ Deno.serve(async (req) => {
   if (!TYPES.includes(photo.type)) return json({ error: "Upload a JPG, PNG or WEBP photo" }, 415);
   if (photo.size > MAX_BYTES) return json({ error: "Photo too large (max 6 MB)" }, 413);
 
-  const key = Deno.env.get("GEMINI_API_KEY");
-  if (!key) return json({ error: "Meter reading is not switched on yet (the team still has to add the Gemini key)." }, 503);
+  const ck = Deno.env.get("CEREBRAS_API_KEY"), key = Deno.env.get("GEMINI_API_KEY");
+  if (!ck && !key) return json({ error: "Meter reading is not switched on yet (no model key)." }, 503);
 
   const bytes = new Uint8Array(await photo.arrayBuffer());
   const photoHash = await sha256Hex(bytes);
@@ -77,49 +87,75 @@ Deno.serve(async (req) => {
       : "The demo's daily photo limit is reached. Please try again tomorrow." }, 429);
   }
 
-  const model = Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite";
-  // Reading digits needs little reasoning: ask for LOW thinking (fast). Older models reject the field -> retry without it.
-  const call = (thinking: boolean, m: string = model) => {
-    const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 25_000);
-    return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
-      method: "POST", signal: ctl.signal,
-      headers: { "content-type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ inline_data: { mime_type: photo!.type, data: b64 } }, { text: PROMPT }] }],
-        generationConfig: {
-          temperature: 0, responseMimeType: "application/json", responseSchema: SCHEMA, maxOutputTokens: 1024,
-          ...(thinking ? { thinkingConfig: { thinkingLevel: "LOW" } } : {}),
-        },
-      }),
-    }).finally(() => clearTimeout(timer));
-  };
   const b64 = encodeBase64(bytes);
-  let r: Response;
-  const FALLBACK = "gemini-flash-lite-latest";
-  const tryModel = async (m: string) => {
-    let res = await call(true, m);
-    if (res.status === 400 && /thinking/i.test(await res.clone().text())) res = await call(false, m);
-    return res;
-  };
-  let used = model;
-  try {
-    try { r = await tryModel(model); } catch { r = new Response(null, { status: 504 }); }
-    if ([404, 429, 500, 503, 504].includes(r.status) && model !== FALLBACK) { used = FALLBACK; r = await tryModel(FALLBACK); }
-  } catch {
-    return json({ error: "The AI model took too long to read this photo. Please try again." }, 504);
+  let reading: { kwh_cumulative?: number | null; balance_tk?: number | null; confidence?: number; notes?: string | null } | null = null;
+  let used = "", usage: { input: number; output: number } | null = null, lastErr = "";
+
+  // 1) Qwen 3.8 27B on Cerebras. Low reasoning: enough to check digits against glare, still fast.
+  //    If an option is rejected (HTTP 400), retry with a plainer request: strict schema -> JSON mode, low reasoning -> none.
+  if (ck) {
+    const qm = Deno.env.get("QWEN_MODEL") ?? "qwen-3.8-27b";
+    const variants = [
+      { reasoning_effort: "low", response_format: { type: "json_schema", json_schema: { name: "meter_reading", strict: true, schema: QSCHEMA } } },
+      { reasoning_effort: "none", response_format: { type: "json_schema", json_schema: { name: "meter_reading", strict: true, schema: QSCHEMA } } },
+      { reasoning_effort: "none", response_format: { type: "json_object" } },
+    ];
+    for (const v of variants) {
+      const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 25_000);
+      try {
+        const r = await fetch("https://api.cerebras.ai/v1/chat/completions", {
+          method: "POST", signal: ctl.signal, headers: { "content-type": "application/json", authorization: `Bearer ${ck}` },
+          body: JSON.stringify({ model: qm, temperature: 0, max_tokens: 2048, ...v, messages: [{ role: "user", content: [
+            { type: "text", text: PROMPT + " Reply with one JSON object with the keys kwh_cumulative, balance_tk, confidence and notes." },
+            { type: "image_url", image_url: { url: `data:${photo.type};base64,${b64}` } }] }] }),
+        });
+        if (r.status === 400) { lastErr = `qwen 400: ${(await r.text()).slice(0, 160)}`; continue; }
+        if (!r.ok) { lastErr = `qwen HTTP ${r.status}`; break; }
+        const j = await r.json();
+        try { reading = parseJson(j?.choices?.[0]?.message?.content ?? ""); } catch { lastErr = "qwen reply was not JSON"; continue; }
+        used = `cerebras/${qm}`; usage = j?.usage ? { input: j.usage.prompt_tokens, output: j.usage.completion_tokens } : null;
+        break;
+      } catch { lastErr = "qwen timed out"; break; } finally { clearTimeout(timer); }
+    }
   }
-  if (!r.ok) {
-    const detail = (await r.text()).slice(0, 200);
-    return json({ error: `The AI model could not read this photo (HTTP ${r.status}). Please retake it.`, detail }, 502);
+
+  // 2) Backup: Gemini, only if Qwen failed and the key exists.
+  if (!reading && key) {
+    const model = Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite";
+    const call = (thinking: boolean, m: string = model) => {
+      const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 25_000);
+      return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
+        method: "POST", signal: ctl.signal,
+        headers: { "content-type": "application/json", "x-goog-api-key": key },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ inline_data: { mime_type: photo!.type, data: b64 } }, { text: PROMPT }] }],
+          generationConfig: {
+            temperature: 0, responseMimeType: "application/json", responseSchema: SCHEMA, maxOutputTokens: 1024,
+            ...(thinking ? { thinkingConfig: { thinkingLevel: "LOW" } } : {}),
+          },
+        }),
+      }).finally(() => clearTimeout(timer));
+    };
+    let r: Response;
+    try {
+      r = await call(true);
+      if (r.status === 400 && /thinking/i.test(await r.clone().text())) r = await call(false);
+    } catch { r = new Response(null, { status: 504 }); }
+    if (r.ok) {
+      const j = await r.json();
+      const text = j?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
+      try { reading = parseJson(text); used = `gemini/${model}`; } catch { lastErr = "gemini reply was not JSON"; }
+      const u = j?.usageMetadata; if (u) usage = { input: u.promptTokenCount, output: u.candidatesTokenCount };
+    } else lastErr = `gemini HTTP ${r.status}`;
   }
-  const j = await r.json();
-  const text = j?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
-  let reading: { kwh_cumulative?: number | null; balance_tk?: number | null; confidence?: number; notes?: string | null };
-  try { reading = JSON.parse(text); } catch { return json({ error: "The AI reply was not valid JSON; no number is shown. Please retake the photo." }, 502); }
+
+  if (!reading) {
+    console.error(lastErr);
+    return json({ error: "The AI model could not read this photo. Please retake it.", detail: lastErr }, 502);
+  }
+  if (usage) await db.from("token_usage").insert({ feature: "ocr_meter", model: used, input_tokens: usage.input, output_tokens: usage.output });
 
   const conf = Math.min(Math.max(Number(reading.confidence) || 0, 0), 1);
-  const u = j?.usageMetadata;
-  if (u) await db.from("token_usage").insert({ feature: "ocr_meter", model: used, input_tokens: u.promptTokenCount, output_tokens: u.candidatesTokenCount });
 
   return json({
     kwh_cumulative: reading.kwh_cumulative ?? null,

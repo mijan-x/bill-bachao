@@ -1,6 +1,6 @@
 // Bill Bachao coach: hybrid RAG (vector + full-text, fused with RRF) + knowledge-graph boost.
-// Retrieval always runs. A grounded answer is generated only if GEMINI_API_KEY is set as a secret;
-// otherwise the coach returns the retrieved sources so it never invents an answer.
+// Retrieval always runs. A grounded answer is written by Qwen 3.8 27B on Cerebras (Gemini as backup if its key exists);
+// with no model key the coach returns the retrieved sources so it never invents an answer.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -42,7 +42,8 @@ Deno.serve(async (req) => {
 
   let answer: string | null = null;
   let model: string | null = null;
-  let key = Deno.env.get("GEMINI_API_KEY");
+  const ck = Deno.env.get("CEREBRAS_API_KEY");
+  let key: string | undefined = ck ?? Deno.env.get("GEMINI_API_KEY");
   let limited: string | null = null;
   if (key && sources.length) {
     // Daily caps on generated answers (retrieval itself stays unlimited and free).
@@ -53,37 +54,67 @@ Deno.serve(async (req) => {
     if (quota !== "ok") { limited = "Daily limit for written answers reached; showing sources only."; key = undefined; }
   }
   if (key && sources.length) {
-    model = Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite";
     const ctx = sources.map((s) => `[${s.n}] ${s.doc} — ${s.section}\n${s.text}`).join("\n\n");
-    const call = (thinking: boolean, m: string = model!) => {
-      const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 20_000);
-      return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
-        method: "POST", signal: ctl.signal,
-        headers: { "content-type": "application/json", "x-goog-api-key": key! },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: SYSTEM }] },
-          contents: [{ role: "user", parts: [{ text: `Sources:\n${ctx}\n\nQuestion: ${question}` }] }],
-          generationConfig: { temperature: 0.2, maxOutputTokens: 1024, ...(thinking ? { thinkingConfig: { thinkingLevel: "LOW" } } : {}) },
-        }),
-      }).finally(() => clearTimeout(timer));
-    };
-    let r: Response = new Response(null, { status: 599 });
-    const FALLBACK = "gemini-flash-lite-latest";
-    const tryModel = async (m: string) => {
-      let res = await call(true, m);
-      if (res.status === 400 && /thinking/i.test(await res.clone().text())) res = await call(false, m);
-      return res;
-    };
-    try {
-      try { r = await tryModel(model); } catch { r = new Response(null, { status: 504 }); }
-      if ([404, 429, 500, 503, 504].includes(r.status) && model !== FALLBACK) { model = FALLBACK; r = await tryModel(FALLBACK); }
-    } catch { limited = "The AI answer timed out; showing sources only."; }
-    if (r.ok) {
-      const j = await r.json();
-      answer = j?.candidates?.[0]?.content?.parts?.map((p: any) => p.text).join("") ?? null;
-      const u = j?.usageMetadata;
-      if (u) await db.from("token_usage").insert({ feature: "coach", model, input_tokens: u.promptTokenCount, output_tokens: u.candidatesTokenCount });
+    const user = `Sources:\n${ctx}\n\nQuestion: ${question}`;
+    // 1) Qwen 3.8 27B on Cerebras.
+    if (ck) {
+      const qm = Deno.env.get("QWEN_MODEL") ?? "qwen-3.8-27b";
+      const ask = (extra: Record<string, unknown>) => {
+        const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 20_000);
+        return fetch("https://api.cerebras.ai/v1/chat/completions", {
+          method: "POST", signal: ctl.signal, headers: { "content-type": "application/json", authorization: `Bearer ${ck}` },
+          body: JSON.stringify({ model: qm, temperature: 0.2, max_tokens: 1500, ...extra, messages: [{ role: "system", content: SYSTEM }, { role: "user", content: user }] }),
+        }).finally(() => clearTimeout(timer));
+      };
+      try {
+        let r = await ask({ reasoning_effort: "low" });
+        if (r.status === 400) r = await ask({});
+        if (r.ok) {
+          const j = await r.json();
+          answer = (j?.choices?.[0]?.message?.content ?? "").trim() || null;
+          if (answer) {
+            model = `cerebras/${qm}`;
+            if (j?.usage) await db.from("token_usage").insert({ feature: "coach", model, input_tokens: j.usage.prompt_tokens, output_tokens: j.usage.completion_tokens });
+          }
+        }
+      } catch { /* fall through to the backup */ }
     }
+    // 2) Backup: Gemini, only if Qwen gave no answer and the key exists.
+    const gk = Deno.env.get("GEMINI_API_KEY");
+    if (!answer && gk) {
+      let gm = Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite";
+      const call = (thinking: boolean, m: string = gm) => {
+        const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 20_000);
+        return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
+          method: "POST", signal: ctl.signal,
+          headers: { "content-type": "application/json", "x-goog-api-key": gk },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: SYSTEM }] },
+            contents: [{ role: "user", parts: [{ text: user }] }],
+            generationConfig: { temperature: 0.2, maxOutputTokens: 1024, ...(thinking ? { thinkingConfig: { thinkingLevel: "LOW" } } : {}) },
+          }),
+        }).finally(() => clearTimeout(timer));
+      };
+      let r: Response = new Response(null, { status: 599 });
+      const FALLBACK = "gemini-flash-lite-latest";
+      const tryModel = async (m: string) => {
+        let res = await call(true, m);
+        if (res.status === 400 && /thinking/i.test(await res.clone().text())) res = await call(false, m);
+        return res;
+      };
+      try {
+        try { r = await tryModel(gm); } catch { r = new Response(null, { status: 504 }); }
+        if ([404, 429, 500, 503, 504].includes(r.status) && gm !== FALLBACK) { gm = FALLBACK; r = await tryModel(FALLBACK); }
+      } catch { /* timed out */ }
+      if (r.ok) {
+        const j = await r.json();
+        answer = j?.candidates?.[0]?.content?.parts?.map((p: any) => p.text).join("") ?? null;
+        if (answer) model = `gemini/${gm}`;
+        const u = j?.usageMetadata;
+        if (u) await db.from("token_usage").insert({ feature: "coach", model: gm, input_tokens: u.promptTokenCount, output_tokens: u.candidatesTokenCount });
+      }
+    }
+    if (!answer) limited = "The AI answer was not available; showing sources only.";
   }
 
   return Response.json({

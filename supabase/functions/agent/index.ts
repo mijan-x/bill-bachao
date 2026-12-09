@@ -1,5 +1,5 @@
 // Bill Bachao energy agent: a chat model with tools over the user's own data and the shared calculation engine.
-// Model: Cerebras gpt-oss-120b (fast, tool calling); falls back to Gemini (OpenAI-compatible endpoint) if Cerebras fails.
+// Model: Qwen 3.8 27B on Cerebras (fast, tool calling); falls back to Gemini (OpenAI-compatible endpoint) only if Qwen fails and a Gemini key exists.
 // The user's data is read with the user's own token, so row-level security applies. Chat history is not stored.
 // POST { messages: [{ role: "user"|"assistant", content }] } -> { answer, tools, sources, model }
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -178,7 +178,7 @@ type Provider = { name: string; url: string; key: string; model: string; extra: 
 function providers(): Provider[] {
   const out: Provider[] = [];
   const ck = Deno.env.get("CEREBRAS_API_KEY");
-  if (ck) out.push({ name: "cerebras", url: "https://api.cerebras.ai/v1/chat/completions", key: ck, model: Deno.env.get("CEREBRAS_MODEL") ?? "gpt-oss-120b", extra: { reasoning_effort: "low" } });
+  if (ck) out.push({ name: "cerebras", url: "https://api.cerebras.ai/v1/chat/completions", key: ck, model: Deno.env.get("QWEN_MODEL") ?? "qwen-3.8-27b", extra: { reasoning_effort: "low" } });
   const gk = Deno.env.get("GEMINI_API_KEY");
   if (gk) out.push({ name: "gemini", url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", key: gk, model: Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite", extra: {} });
   return out;
