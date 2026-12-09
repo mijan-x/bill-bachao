@@ -148,10 +148,22 @@
     const m = s.reduce((x, y) => x + y, 0) / 12;
     return s.map(v => v / m);
   }
-  function solarCapex(kw, batteryKwh, a) {
-    if (!(kw > 0)) return { panels: 0, battery: 0, total: 0 };
-    const panels = a.fixedCost + kw * a.costPerKw, battery = (batteryKwh || 0) * a.batteryCostPerKwh;
-    return { panels: Math.round(panels), battery: Math.round(battery), total: Math.round(panels + battery) };
+  // Battery chemistry: a.batteryTypes[type] = { costPerKwh, lifeYears, usable, roundtrip } (nominal kWh);
+  // falls back to the flat battery* fields. LiFePO4 by default.
+  function batterySpec(a, type) {
+    const t = (a.batteryTypes && a.batteryTypes[type || "lfp"]) || null;
+    return t ? { costPerKwh: t.costPerKwh, lifeYears: t.lifeYears, usable: t.usable, roundtrip: t.roundtrip }
+      : { costPerKwh: a.batteryCostPerKwh, lifeYears: a.batteryLifeYears, usable: a.batteryUsable, roundtrip: a.batteryRoundtrip };
+  }
+  // Panels + on-grid inverter + installation, the battery, and (only with a battery on net metering) the extra cost of a
+  // grid-tie hybrid inverter over an on-grid one. Self-use with a battery can run on an off-grid hybrid inverter that costs
+  // about the same as an on-grid one, so no extra there.
+  function solarCapex(kw, batteryKwh, a, inp = {}) {
+    if (!(kw > 0)) return { panels: 0, battery: 0, hybrid: 0, total: 0 };
+    const b = batterySpec(a, inp.batteryType), bk = batteryKwh || 0;
+    const panels = a.fixedCost + kw * a.costPerKw, battery = bk * b.costPerKwh;
+    const hybrid = bk > 0 && inp.netMetering !== false ? kw * (a.hybridPremiumPerKw || 0) : 0;
+    return { panels: Math.round(panels), battery: Math.round(battery), hybrid: Math.round(hybrid), total: Math.round(panels + battery + hybrid) };
   }
   // One year of running. ageFactor = panel wear, rate = Tk paid for each leftover exported unit.
   function solarYear(inp, a, table, ageFactor, rate) {
@@ -170,9 +182,9 @@
         if ((m + 1) % 3 === 0 && credit > 0) { t.exported += credit; t.exportTk += credit * rate; credit = 0; }
       } else {
         const used = Math.min(gen, dayKwh), surplus = gen - used;
-        const cap = batteryKwh * a.batteryUsable * DAYS_PM;
-        const shifted = batteryKwh > 0 ? Math.min(surplus * a.batteryRoundtrip, eveKwh, cap) : 0;
-        t.used += used; t.shifted += shifted; t.wasted += surplus - (batteryKwh > 0 ? shifted / a.batteryRoundtrip : 0);
+        const B = batterySpec(a, inp.batteryType), cap = batteryKwh * B.usable * DAYS_PM;
+        const shifted = batteryKwh > 0 ? Math.min(surplus * B.roundtrip, eveKwh, cap) : 0;
+        t.used += used; t.shifted += shifted; t.wasted += surplus - (batteryKwh > 0 ? shifted / B.roundtrip : 0);
         billed = monthKwh - used - shifted;
       }
       const after = bill(category, Math.max(0, billed), {}, table).total;
@@ -181,7 +193,7 @@
     return { ...t, billBefore: before * 12, gens };
   }
   function solarRun(inp, a, table, exportOn) {
-    const years = a.analysisYears || 25, capex = solarCapex(inp.kw, inp.batteryKwh, a), g = inp.tariffGrowth || 0;
+    const years = a.analysisYears || 25, capex = solarCapex(inp.kw, inp.batteryKwh, a, inp), g = inp.tariffGrowth || 0, B = batterySpec(a, inp.batteryType);
     const incYears = inp.exportEligible ? Math.max(0, Math.min(a.incentiveYears ?? 3, 3)) : 0;
     const flows = [-capex.total], yearly = [];
     let cum = -capex.total, payback = null, totalGen = 0, totalCost = capex.total;
@@ -193,7 +205,7 @@
       const om = a.omPct * capex.panels;
       let repl = 0;
       if (inp.kw > 0 && y % a.inverterLifeYears === 0) repl += inp.kw * a.inverterCostPerKw;
-      if (inp.batteryKwh > 0 && y % a.batteryLifeYears === 0) repl += inp.batteryKwh * a.batteryCostPerKwh;
+      if (inp.batteryKwh > 0 && y % B.lifeYears === 0) repl += inp.batteryKwh * B.costPerKwh;
       const net = r.avoided * scale + r.exportTk - om - repl;
       const prev = cum; cum += net; flows.push(net); totalGen += r.gen; totalCost += om + repl;
       if (payback == null && cum >= 0 && net > 0) payback = (y - 1) + (-prev) / net;
@@ -217,7 +229,7 @@
     const benefit1 = y1.avoided + y1.exportTk - y1.om;
     const offset = monthKwh * 12 - r1.imported;
     return {
-      kw, batteryKwh, netMetering: i2.netMetering, panelCount, panelWatts: a.panelWatts, roofM2: Math.round(kw * a.roofM2PerKw),
+      kw, batteryKwh, batteryType: inp.batteryType || "lfp", batteryUsableKwh: r2(batteryKwh * batterySpec(a, inp.batteryType).usable), netMetering: i2.netMetering, panelCount, panelWatts: a.panelWatts, roofM2: Math.round(kw * a.roofM2PerKw),
       capex: withEx.capex,
       year1: { genKwh: r2(r1.gen), usedKwh: r2(r1.used), shiftedKwh: r2(r1.shifted), creditKwh: r2(r1.credited), exportKwh: r2(r1.exported), wastedKwh: r2(r1.wasted),
         importKwh: r2(r1.imported), billBefore: r2(r1.billBefore), billAfter: r2(r1.billAfter), avoidedTk: r2(y1.avoided), exportTk: r2(y1.exportTk), omTk: r2(y1.om), netTk: r2(benefit1) },
@@ -232,9 +244,21 @@
       cashflow: withEx.yearly.map(y => ({ y: y.y, net: Math.round(y.net), cum: Math.round(y.cum), repl: Math.round(y.repl) })),
     };
   }
+  // Power-cut backup: the loads a home keeps on from a battery (fans, lights, fridge, router, TV), as an average draw in kW.
+  // Heavy loads (AC, pump, iron, motors) are left out on purpose: a small battery is not sized for them.
+  const ESSENTIAL = /fan|light|bulb|tube|lamp|fridge|refrigerator|router|wi-?fi|tv|television|charger/i;
+  const HEAVY = /(^|\W)ac(\W|$)|air ?con|pump|iron|motor|compressor|heater|geyser|oven|cooker/i;
+  function essentialLoadKw(list) {
+    return r2(list.filter(x => ESSENTIAL.test(x.name || "") && !HEAVY.test(x.name || ""))
+      .reduce((s, x) => s + (x.watts * (x.qty || 1) * (x.duty == null ? 1 : x.duty)) / 1000, 0));
+  }
+  // Hours a full battery keeps those loads on (usable kWh / kW, after a 90% inverter loss).
+  const backupHours = (usableKwh, loadKw) => (usableKwh > 0 && loadKw > 0 ? Math.round(((usableKwh * 0.9) / loadKw) * 10) / 10 : 0);
+
   // Largest size the roof, the sanctioned load (Net Metering Guideline 2025: up to 100%) and the model allow.
-  function solarLimits(a, { roofM2, sanctionedKw } = {}) {
-    let max = 30, by = null;
+  // capKw: the ceiling when nothing else limits it (30 kW by default; the app uses 10 kW for homes).
+  function solarLimits(a, { roofM2, sanctionedKw, capKw = 30 } = {}) {
+    let max = capKw, by = null;
     if (roofM2 > 0) { const r = Math.floor((roofM2 / a.roofM2PerKw) * 2) / 2; if (r < max) { max = r; by = "roof"; } }
     if (sanctionedKw > 0 && Math.floor(sanctionedKw * 2) / 2 < max) { max = Math.floor(sanctionedKw * 2) / 2; by = "sanctioned"; }
     return { maxKw: Math.max(0.5, max), limitedBy: by };
@@ -386,6 +410,6 @@
   }
 
   root.Energy = { TARIFFS, tariffsFromRows, daytimeShare, weatherTips, challengeActions, challengeTarget, streak, usageFromReadings, monthFromReadings, prepaidStatus, bill, marginalRate, dailyKwh, totalDailyKwh, monthlyKwh, shares, slabGuard,
-    costPerKwh, prepaidDaysLeft, recharge, lowBalance, whatIf, solarPlan, solarDesign, solarLimits, kwForShare, seasonFactors };
+    costPerKwh, prepaidDaysLeft, recharge, lowBalance, whatIf, solarPlan, solarDesign, solarLimits, kwForShare, seasonFactors, batterySpec, essentialLoadKw, backupHours };
   if (typeof module !== "undefined" && module.exports) module.exports = root.Energy;
 })(typeof window !== "undefined" ? window : globalThis);

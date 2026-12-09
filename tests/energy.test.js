@@ -283,6 +283,34 @@ test("kwForShare finds the smallest size for a target; self-use without a batter
 });
 test("solarLimits: the roof and the sanctioned load cap the size (Net Metering Guideline 2025: up to 100% of sanctioned load)", () => {
   assert.deepEqual(E.solarLimits(SA, {}), { maxKw: 30, limitedBy: null });
+  assert.deepEqual(E.solarLimits(SA, { capKw: 10 }), { maxKw: 10, limitedBy: null });
   assert.deepEqual(E.solarLimits(SA, { roofM2: 35 }), { maxKw: 5, limitedBy: "roof" });
   assert.deepEqual(E.solarLimits(SA, { roofM2: 35, sanctionedKw: 3 }), { maxKw: 3, limitedBy: "sanctioned" });
+});
+
+// ---------- battery types, hybrid inverter, backup ----------
+const SAT = { ...SA, costPerKw: 48000, hybridPremiumPerKw: 10000,
+  batteryTypes: { lfp: { costPerKwh: 20000, lifeYears: 10, usable: 0.9, roundtrip: 0.9 }, lead: { costPerKwh: 10000, lifeYears: 4, usable: 0.5, roundtrip: 0.8 } } };
+test("a battery on net metering adds a hybrid inverter (Tk 10,000 per kW); self-use does not", () => {
+  const nem = E.solarDesign({ ...SB, kw: 3, batteryKwh: 5.12 }, SAT), self = E.solarDesign({ ...SB, kw: 3, batteryKwh: 5.12, netMetering: false }, SAT);
+  assert.deepEqual(nem.capex, { panels: 25000 + 3 * 48000, battery: 102400, hybrid: 30000, total: 169000 + 102400 + 30000 });
+  assert.equal(self.capex.hybrid, 0);
+  assert.equal(E.solarDesign({ ...SB, kw: 3 }, SAT).capex.hybrid, 0, "no battery, no hybrid inverter");
+});
+test("lead-acid: cheaper per kWh but half usable, lower round trip and swapped every 4 years", () => {
+  const lfp = E.solarDesign({ ...SB, kw: 3, batteryKwh: 4.8, netMetering: false }, SAT);
+  const lead = E.solarDesign({ ...SB, kw: 3, batteryKwh: 4.8, batteryType: "lead", netMetering: false }, SAT);
+  assert.equal(lead.capex.battery, 48000);
+  assert.equal(lead.batteryUsableKwh, 2.4);
+  assert.ok(lead.year1.shiftedKwh < lfp.year1.shiftedKwh);
+  assert.equal(lead.cashflow[3].repl, 48000, "year 4");
+  assert.equal(lead.cashflow[7].repl, 48000, "year 8");
+  assert.equal(lfp.cashflow[9].repl, 4.8 * 20000, "LiFePO4 at year 10");
+});
+test("backup hours count only light loads (fans, lights, fridge, router, TV), never the AC or pump", () => {
+  const list = [{ name: "Ceiling fan", watts: 70, qty: 4, duty: 1 }, { name: "LED light", watts: 12, qty: 6 }, { name: "Refrigerator", watts: 150, duty: 0.4 },
+    { name: "Split AC, 1.5 ton", watts: 1400, duty: 0.8 }, { name: "Water pump (home)", watts: 550 }, { name: "Router and POS", watts: 20 }];
+  assert.equal(E.essentialLoadKw(list), 0.43);
+  assert.equal(E.backupHours(4.608, 0.43), 9.6);
+  assert.equal(E.backupHours(0, 0.43), 0);
 });

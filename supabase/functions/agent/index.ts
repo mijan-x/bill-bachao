@@ -35,7 +35,7 @@ const TOOLS = [
   { name: "estimate_bill", description: "Bill breakdown for a meter. Without units it uses this month's projection.", parameters: { type: "object", properties: { meter: { type: "string", description: "Meter name, e.g. 'Home meter'. Optional." }, units: { type: "number", description: "kWh for the month. Optional." } } } },
   { name: "what_if", description: "Change one appliance's hours per day or quantity and get the kWh and taka saved per month.", parameters: { type: "object", properties: { meter: { type: "string" }, appliance: { type: "string", description: "Appliance name, e.g. 'AC'" }, hours_per_day: { type: "number" }, quantity: { type: "integer" } }, required: ["appliance"] } },
   { name: "saving_ideas", description: "Ranked ways to cut this meter's bill: for each appliance, the kWh and taka saved per month by running it one hour less a day.", parameters: { type: "object", properties: { meter: { type: "string" } } } },
-  { name: "solar_plan", description: "Rooftop solar design for a meter: cost, monthly benefit, payback, 25-year gain. Optional kw (size), battery_kwh, net_metering (default true). Without kw it picks the size that covers all units.", parameters: { type: "object", properties: { meter: { type: "string" }, kw: { type: "number" }, battery_kwh: { type: "number" }, net_metering: { type: "boolean" } } } },
+  { name: "solar_plan", description: "Rooftop solar design for a meter: cost, monthly benefit, payback, 25-year gain. Optional kw (size), battery_kwh (packs sold: LiFePO4 2.56, 5.12, 10.24, 15.36; lead-acid 2.4, 4.8, 9.6), battery_type (lfp or lead), net_metering (default true). Without kw it picks the size that covers all units.", parameters: { type: "object", properties: { meter: { type: "string" }, kw: { type: "number" }, battery_kwh: { type: "number" }, battery_type: { type: "string", enum: ["lfp", "lead"] }, net_metering: { type: "boolean" } } } },
   { name: "weather", description: "Forecast for the user's area (3 days) and weather tips for their appliances.", parameters: { type: "object", properties: {} } },
   { name: "tonight_challenge", description: "Tonight's 7 to 11 PM challenge: actions from the user's appliances and kWh each moves.", parameters: { type: "object", properties: {} } },
   { name: "search_knowledge", description: "Search Bill Bachao's knowledge base (tariff rules, peak hours, safe cooling, app help).", parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } },
@@ -136,16 +136,21 @@ async function runTool(c: Ctx, name: string, args: any): Promise<unknown> {
         batteryLifeYears: +A.battery_life_years, batteryRoundtrip: +A.battery_roundtrip, batteryUsable: +A.battery_usable, inverterCostPerKw: +A.inverter_cost_per_kw,
         inverterLifeYears: +A.inverter_life_years, degradationFirst: +A.degradation_first, degradationPerYear: +A.degradation_per_year, omPct: +A.om_pct,
         exportIncentive: +A.export_incentive, exportAfter: +A.export_after, incentiveYears: yrs, panelWatts: +A.panel_watts, panelAreaM2: +A.panel_area_m2,
-        roofM2PerKw: +A.roof_m2_per_kw, gridCo2Kg: +A.grid_co2_kg, analysisYears: +A.analysis_years, seasonKwhPerKwDay: A.season_kwh_per_kw_day };
-      const base = { monthKwh: f.units, category: m.category, daytimeShare: share, netMetering: args.net_metering !== false, batteryKwh: Math.max(0, +args.battery_kwh || 0),
+        roofM2PerKw: +A.roof_m2_per_kw, gridCo2Kg: +A.grid_co2_kg, analysisYears: +A.analysis_years, seasonKwhPerKwDay: A.season_kwh_per_kw_day,
+        hybridPremiumPerKw: +(A.hybrid_premium_per_kw ?? 0),
+        batteryTypes: Object.fromEntries(Object.entries(A.battery_types ?? {}).map(([k, t]: [string, any]) => [k, { costPerKwh: +t.cost_per_kwh, lifeYears: +t.life_years, usable: +t.usable, roundtrip: +t.roundtrip }])) };
+      const base = { monthKwh: f.units, category: m.category, daytimeShare: share, netMetering: args.net_metering !== false, batteryKwh: Math.max(0, +args.battery_kwh || 0), batteryType: args.battery_type === "lead" ? "lead" : "lfp",
         exportEligible: Date.now() <= new Date(A.install_deadline).getTime() };
       const kw = +args.kw > 0 ? +args.kw : E.kwForShare(100, base, a, c.tariffs).kw;
       const d = E.solarDesign({ ...base, kw }, a, c.tariffs);
-      return { meter: m.label, system_kw: d.kw, battery_kwh: d.batteryKwh, net_metering: d.netMetering, covers_percent_of_use: d.coveragePct, total_cost_tk: d.capex.total,
+      const load = E.essentialLoadKw(f.list);
+      return { meter: m.label, system_kw: d.kw, battery_kwh: d.batteryKwh, battery_type: d.batteryKwh ? d.batteryType : null, net_metering: d.netMetering, covers_percent_of_use: d.coveragePct, total_cost_tk: d.capex.total,
+        cost_parts_tk: { panels_inverter_install: d.capex.panels, battery: d.capex.battery, hybrid_inverter_extra: d.capex.hybrid },
+        power_cut_backup_hours: d.batteryKwh ? E.backupHours(d.batteryUsableKwh, load) : 0,
         tk_benefit_per_month: Math.round(d.monthly.netTk), payback_years: d.paybackYears, payback_years_without_export_income: d.paybackNoExport,
         net_gain_tk_over_years: d.netGain, years: d.years, irr_percent: d.irr == null ? null : Math.round(d.irr * 1000) / 10, bill_before_tk: Math.round(d.monthly.billBefore),
         bill_after_tk: Math.round(d.monthly.billAfter), panels: d.panelCount, roof_m2: d.roofM2, daytime_share: share, cost_per_kw_verified: !!A.verified,
-        note: "Costs are market estimates, not installer quotes; get two quotes. Tk 10.50 per exported unit applies only if installed before 28 Feb 2027 (up to 3 years); whether a battery is required for it is unclear. The solar section of the app lets the user change size, share, battery and roof." };
+        note: "Costs are market estimates, not installer quotes; get two quotes. Tk 10.50 per exported unit applies only if installed before 28 Feb 2027 (up to 3 years); whether a battery is required for it is unclear. On-grid panels without a battery switch off in a power cut. Under net metering a battery adds backup but no saving. The solar section of the app lets the user change size, share, battery and roof." };
     }
     case "weather": {
       const days = await weatherDays(c);
