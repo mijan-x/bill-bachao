@@ -2,18 +2,21 @@
 // Superset of web/logic.js: same residential tariff plus categories, appliances,
 // prepaid balance, slab warning, what-if and solar. Pure functions, no I/O.
 // Rates come from a tariff table (the `tariffs` DB table in production). The built-in
-// TARIFFS.home entry mirrors api/tariff.py (BERC June 2026). Other categories are
-// EXAMPLE values and must be replaced by dated, sourced rows before the demo.
+// TARIFFS entries follow the BERC order effective 1 June 2026 (bdnews24 and Ittefaq, 3 June 2026):
+// home mirrors api/tariff.py; business is LT commercial and office, agriculture is LT irrigation.
+// Demand charges (Tk per kW of sanctioned load, unchanged in June 2026) are from ebill.info.bd's tariff list;
+// check them against a real bill. Industry is still an EXAMPLE value (sources disagree) and stays unverified.
 (function (root) {
   const r2 = x => Math.round(x * 100) / 100;
   const VAT = 0.05;
 
   const TARIFFS = {
-    home: { kind: "slab", verified: true, vat: VAT, lifeline: { max: 50, rate: 4.63 }, demandRate: 0,
-      slabs: [[75, 5.26], [200, 8.5], [300, 9.1], [400, 9.62], [600, 15.01], [Infinity, 17.35]] },
-    business: { kind: "flat", verified: false, vat: VAT, rate: 10.5, peakRate: 13.0, demandRate: 100 },
+    home: { kind: "slab", verified: true, vat: VAT, lifeline: { max: 50, rate: 5.32 }, demandRate: 42,
+      slabs: [[75, 6.18], [200, 8.5], [300, 9.1], [400, 9.62], [600, 15.01], [Infinity, 17.35]] },
+    // rate: flat rate for a meter without time-of-use; with peak units, the rest are billed at offPeakRate.
+    business: { kind: "flat", verified: true, vat: VAT, rate: 15.36, peakRate: 18.43, offPeakRate: 13.82, demandRate: 90 },
     industry: { kind: "flat", verified: false, vat: VAT, rate: 9.5, peakRate: 12.0, demandRate: 120 },
-    agriculture: { kind: "flat", verified: false, vat: VAT, rate: 5.0, peakRate: 5.0, demandRate: 0 },
+    agriculture: { kind: "flat", verified: true, vat: VAT, rate: 6.04, peakRate: 6.04, demandRate: 42 },
   };
 
   // ---------- bills ----------
@@ -45,7 +48,8 @@
     const kw = opts.kw || 0;
     if (t.kind === "slab") { const b = slabBill(units, t, kw); b.category = category; b.verified = !!t.verified; return b; }
     const peak = Math.min(opts.peakUnits || 0, units), off = units - peak;
-    const energy = off * t.rate + peak * t.peakRate, demand = kw * t.demandRate, vat = (energy + demand) * t.vat;
+    const offRate = peak > 0 && t.offPeakRate != null ? t.offPeakRate : t.rate;
+    const energy = off * offRate + peak * t.peakRate, demand = kw * t.demandRate, vat = (energy + demand) * t.vat;
     return { category, units, energy: r2(energy), demand: r2(demand), vat: r2(vat), total: r2(energy + demand + vat),
       blocks: [], rate: t.rate, toNext: null, peakUnits: peak, verified: !!t.verified };
   }

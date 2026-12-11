@@ -188,7 +188,7 @@
   "doc": "tariff.md",
   "doc_title": "Residential electricity tariff in Bangladesh (BERC, June 2026)",
   "section": "How the residential slabs work",
-  "text": "Residential (LT-A) electricity is billed in progressive blocks. Each block of units in a month is charged at its own rate, so only the units inside a higher block cost more, not the whole bill. From the June 2026 billing cycle the reported rates are: first 75 units Tk 5.26 per unit; units 76 to 200 Tk 8.50; units 201 to 300 Tk 9.10; units 301 to 400 Tk 9.62; units 401 to 600 Tk 15.01; above 600 units a higher top rate applies (Bill Bachao stores Tk 17.35 and asks users to verify it on their bill).\nSources: The Financial Express (power tariff adjustment, June 2026); Daily Observer (4 June 2026); Dhaka Tribune (units above the first 75 billed at Tk 8.50).",
+  "text": "Residential (LT-A) electricity is billed in progressive blocks. Each block of units in a month is charged at its own rate, so only the units inside a higher block cost more, not the whole bill. From the June 2026 billing cycle the rates are: first 75 units Tk 6.18 per unit; units 76 to 200 Tk 8.50; units 201 to 300 Tk 9.10; units 301 to 400 Tk 9.62; units 401 to 600 Tk 15.01; above 600 units Tk 17.35.\nSources: The Financial Express (power tariff adjustment, June 2026); Daily Observer (4 June 2026); Dhaka Tribune (units above the first 75 billed at Tk 8.50).",
   "source_url": "https://thefinancialexpress.com.bd/views/views/power-tariff-adjustment-alone-will-not-reduce-subsidy-burdens"
  },
  {
@@ -196,7 +196,7 @@
   "doc": "tariff.md",
   "doc_title": "Residential electricity tariff in Bangladesh (BERC, June 2026)",
   "section": "The lifeline rate",
-  "text": "Households whose total use in a month stays at or below 50 units are lifeline consumers. All of their units are billed at the lifeline rate of Tk 4.63 per unit. Going above 50 units moves the household onto the normal blocks.",
+  "text": "Households whose total use in a month stays at or below 50 units are lifeline consumers. All of their units are billed at the lifeline rate of Tk 5.32 per unit. Going above 50 units moves the household onto the normal blocks.",
   "source_url": "https://thefinancialexpress.com.bd/views/views/power-tariff-adjustment-alone-will-not-reduce-subsidy-burdens"
  },
  {

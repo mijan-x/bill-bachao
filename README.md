@@ -53,7 +53,9 @@ Keys: the browser only has the Supabase publishable key (`web/app/config.js`), w
 | Part | Status |
 |---|---|
 | Home tariff (BERC, June 2026: lifeline, six slabs, 5% VAT) | Real, unit-tested |
-| Business, industry and agriculture tariffs | **Placeholders**, marked unverified in the app and by the agent; to be replaced with sourced BERC rates |
+| Business and agriculture tariffs (BERC, June 2026: commercial Tk 15.36 flat, or Tk 18.43 peak and Tk 13.82 off-peak; irrigation Tk 6.04) | Real, unit-tested |
+| Demand charges (Tk 42 per kW for homes and farms, Tk 90 for shops; unchanged in June 2026) | From a published tariff list; check against a real bill |
+| Industry tariff | **Placeholder**, marked unverified in the app and by the agent; published sources disagree on the small-industry rate |
 | Solar: sun hours (about 4.5 kWh/m² a day) | Sourced |
 | Solar: cost per kW (Tk 70,000) | **Unverified estimate** for small home systems; the app says so. The Tk 10.50 per unit buy-back for battery-backed systems is mentioned but not counted. |
 | Evening peak 7 to 11 PM | From IEEFA, in the knowledge base |
@@ -64,7 +66,7 @@ Keys: the browser only has the Supabase publishable key (`web/app/config.js`), w
 
 ## Run it
 ```bash
-node --test tests/logic.test.js tests/energy.test.js     # 45 JavaScript tests (engine, tariff, safety rules, copies equal)
+node --test tests/logic.test.js tests/energy.test.js     # 60 JavaScript tests (engine, tariff, safety rules, copies equal)
 python -m venv .venv && source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r api/requirements.txt -r mcp/requirements.txt pytest
 pytest -q                                                # 18 Python tests (first prototype's API and MCP server)

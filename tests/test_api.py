@@ -13,7 +13,7 @@ def test_health_without_key():
 
 
 def test_tariff_endpoint_matches_engine():
-    assert client.get("/tariff", params={"units": 412}).json()["total_tk"] == 3684.58
+    assert client.get("/tariff", params={"units": 412}).json()["total_tk"] == 3757.03
 
 
 def test_tariff_rejects_negative_units():
