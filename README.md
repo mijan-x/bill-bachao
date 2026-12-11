@@ -1,6 +1,6 @@
 # Bill Bachao — বিল বাঁচাও
 
-**Live app:** https://bill-bachao-navy.vercel.app (sign up with a username and password; no phone number or email needed)
+**Live app:** https://bill-bachao-navy.vercel.app (sign up with a username and password, no phone number or email needed, or tap **Open a demo household** to look around a filled-in home without an account)
 **First prototype (Nov 2026):** https://mijan-x.github.io/bill-bachao/ (simulated demo household)
 
 Bill Bachao helps electricity users in Bangladesh see their bill coming, cut it, and move use out of the 7 to 11 PM grid peak.
@@ -101,4 +101,4 @@ Kept in the repo; not used by the live app.
 | Provat Das | [@Provat84](https://github.com/Provat84) |
 
 ## AI tooling disclosure
-Code drafted with an AI assistant (Claude) and reviewed and tested by the team. Rules files: `.cursor/rules`. The one-line chunk contexts in `rag/context_lines.json` and the knowledge graph were drafted with Claude and checked by the team. In the app, the energy agent uses Cerebras (`gpt-oss-120b`) with Gemini as a backup, and meter reading uses Gemini vision.
+Code drafted with an AI assistant (Claude) and reviewed and tested by the team. Rules files: `.cursor/rules`. The one-line chunk contexts in `rag/context_lines.json` and the knowledge graph were drafted with Claude and checked by the team. In the app, the energy agent and meter reading use Qwen 3.8 27B on Cerebras, with Gemini as a backup for both; spoken questions are transcribed with Gemini 3.5 Transcribe; the first prototype's coach writes its answers with Gemini.

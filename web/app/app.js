@@ -126,6 +126,21 @@ $("f-signup").addEventListener("submit", async (e) => {
 });
 
 $("go-login").addEventListener("click", () => showAuth("v-login"));
+// Demo household (for judges and visitors): an anonymous session with sample appliances and readings; no password.
+$("go-demo").addEventListener("click", async () => {
+  const b = $("go-demo"), err = $("s-err"); err.textContent = ""; b.disabled = true;
+  try {
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session?.user?.is_anonymous) {
+      await sb.auth.signOut({ scope: "local" });
+      const { error } = await sb.auth.signInAnonymously();
+      if (error) throw new Error(T("Could not start a session. Check your connection."));
+    }
+    await callAccount({ action: "demo" });
+    await route();
+  } catch (x) { err.textContent = x.message; }
+  finally { b.disabled = false; }
+});
 $("go-signup").addEventListener("click", () => showAuth("v-signup"));
 $("f-login").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -353,6 +368,7 @@ function renderDash() {
   $("me-initial").textContent = p.display_name[0]?.toUpperCase() ?? "?";
   $("me-user").textContent = p.username; $("me-place").textContent = `${p.upazila}, ${dist(p.district)}`;
   $("a-sub").textContent = `@${p.username} · ${p.upazila}, ${dist(p.district)}`;
+  const demo = p.username.startsWith("demo_"); $("f-pw").hidden = demo; $("a-demo").hidden = !demo;
 }
 
 $("d-meters").addEventListener("click", (e) => {

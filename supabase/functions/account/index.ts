@@ -1,6 +1,7 @@
 // Bill Bachao accounts: username + password, no real email, phone or meter number.
 // The browser first signs in anonymously (supabase.auth.signInAnonymously), then calls this function:
 //   { action: "register", display_name, username, district, upazila, password } -> creates the profile
+//   { action: "demo" } -> gives an anonymous session a filled demo household (no password; gone when it logs out)
 // The password is set on a placeholder login "<username>@users.billbachao.invalid"
 // (.invalid is a reserved domain that can never receive mail). Supabase Auth stores only its bcrypt hash.
 // Log in on any device: supabase.auth.signInWithPassword({ email: <placeholder>, password }).
@@ -25,6 +26,32 @@ export function passwordProblem(pw: string, username: string): string | null {
   if (pw.toLowerCase().includes(username)) return "Password must not contain your username";
   if (/^(.)\1+$/.test(pw) || /^(0123456789|12345678|123456789|password|qwertyui)/i.test(pw)) return "Choose a less common password";
   return null;
+}
+
+
+// Demo household for judges and visitors: one home meter near the 400-unit step, its appliances and 8 weeks of readings.
+const DEMO_APPLIANCES = [
+  { catalog_id: "ceiling_fan", name: "Ceiling fan", watts: 70, qty: 3, hours: 8, duty: 1, period: "any" },
+  { catalog_id: "split_ac_15t", name: "Split AC, 1.5 ton", watts: 1400, qty: 1, hours: 3, duty: 0.8, period: "evening" },
+  { catalog_id: "fridge", name: "Refrigerator", watts: 150, qty: 1, hours: 24, duty: 0.4, period: "always" },
+  { catalog_id: "led_bulb", name: "LED light", watts: 12, qty: 8, hours: 6, duty: 1, period: "evening" },
+  { catalog_id: "tv_led", name: "LED TV", watts: 80, qty: 1, hours: 4, duty: 1, period: "evening" },
+  { catalog_id: "water_pump_home", name: "Water pump (home)", watts: 550, qty: 1, hours: 1, duty: 1, period: "day" },
+  { catalog_id: "washing_machine", name: "Washing machine", watts: 500, qty: 1, hours: 1, duty: 1, period: "any" },
+  { catalog_id: "rice_cooker", name: "Rice cooker", watts: 700, qty: 1, hours: 1, duty: 1, period: "day" },
+  { catalog_id: "iron", name: "Iron", watts: 1000, qty: 1, hours: 0.5, duty: 1, period: "any" },
+  { catalog_id: "computer", name: "Computer", watts: 120, qty: 1, hours: 6, duty: 1, period: "day" },
+];
+export function demoReadings(meter_id: string, now = Date.now()) {
+  const DAY = 86_400_000, out = [];
+  let kwh = 18_420;
+  // A reading every 4 days for 8 weeks, then one an hour ago: about 13.6 units a day, so the month heads past 400.
+  for (let d = 56; d >= 0; d -= 4) {
+    const at = d === 0 ? now - 3_600_000 : now - d * DAY;
+    if (d < 56) kwh += 4 * (13.1 + ((d * 7) % 10) / 10);
+    out.push({ meter_id, kwh: Math.round(kwh * 10) / 10, source: "manual", read_at: new Date(at).toISOString() });
+  }
+  return out;
 }
 
 Deno.serve(async (req) => {
@@ -68,6 +95,27 @@ Deno.serve(async (req) => {
       return json({ error: "Could not set the password" }, 500);
     }
     return json({ username });
+  }
+
+
+  if (body.action === "demo") {
+    if (!user.is_anonymous) return json({ error: "Log out first to try the demo" }, 409);
+    const { data: had } = await admin.from("profiles").select("username").eq("id", user.id).maybeSingle();
+    if (had) return json({ username: had.username, demo: true });
+    const username = "demo_" + crypto.randomUUID().replace(/-/g, "").slice(0, 8);
+    const { error: pErr } = await admin.from("profiles").insert({ id: user.id, display_name: "Demo household", username, district: "Dhaka", upazila: "Mirpur" });
+    if (pErr) return json({ error: "Could not start the demo" }, 500);
+    const undo = async () => {
+      await admin.from("meters").delete().eq("owner_id", user.id);
+      await admin.from("profiles").delete().eq("id", user.id);
+    };
+    const { data: meter, error: mErr } = await admin.from("meters")
+      .insert({ owner_id: user.id, label: "Home", category: "home", billing: "postpaid", sanctioned_kw: 3 }).select("id").single();
+    if (mErr || !meter) { await undo(); return json({ error: "Could not start the demo" }, 500); }
+    const { error: aErr } = await admin.from("meter_appliances").insert(DEMO_APPLIANCES.map((a) => ({ ...a, meter_id: meter.id })));
+    const { error: rErr } = await admin.from("readings").insert(demoReadings(meter.id));
+    if (aErr || rErr) { await undo(); return json({ error: "Could not start the demo" }, 500); }
+    return json({ username, demo: true });
   }
 
   return json({ error: "Unknown action" }, 400);

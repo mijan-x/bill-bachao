@@ -7,6 +7,7 @@ Open it on a phone and mirror the screen, or use a laptop with the browser windo
 - [ ] Sign up a fresh demo account the evening before (for example `rina_demo`). Add a **Home meter** (home, postpaid) with these appliances, plus a **Shop meter** (business, prepaid) to show categories:
   - Home: Split AC 1.5 ton 3 h, 3 ceiling fans 8 h, refrigerator, 6 LED lights 6 h, LED TV 4 h, washing machine 1 h, water pump 1 h.
   - Shop: 4 tube lights 10 h, 2 ceiling fans 10 h, display fridge, router and POS.
+- [ ] Short on time? Tap **Just looking? Open a demo household** on the sign-up screen: it opens a home meter with these appliances and 8 weeks of readings heading past 400 units (no shop meter). Judges can use the same button.
 - [ ] Enter two home readings a few days apart (Read my meter → Type the numbers instead) so the dashboard uses measured use and shows the slab warning. Add a shop recharge and a balance reading.
 - [ ] Have a clear photo of a real meter display on the phone for the live reading.
 - [ ] Open the agent once and ask one question, so the first answer in front of the judges is not the slowest.
