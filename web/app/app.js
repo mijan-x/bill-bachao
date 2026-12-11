@@ -23,7 +23,7 @@ window.__i18nMissing = missing; // for checking translations from the console
 const S = { user: null, profile: null, meters: [], tariffs: E.TARIFFS, tariffRows: [], catalog: [], editing: null, solar: null, weather: null, weatherErr: "", challenge: null, entries: [] };
 
 // ---------------------------------------------------------------- views
-const AUTH_VIEWS = ["v-signup", "v-login"], APP_VIEWS = ["v-dash", "v-meter", "v-read", "v-solar", "v-agent", "v-account"];
+const AUTH_VIEWS = ["v-signup", "v-login", "v-recover", "v-code"], APP_VIEWS = ["v-dash", "v-meter", "v-read", "v-solar", "v-agent", "v-account"];
 function showAuth(v) { $("app").hidden = true; $("auth").hidden = false; AUTH_VIEWS.forEach((x) => ($(x).hidden = x !== v)); }
 function showApp(v) {
   if (v !== "v-agent") { stopSpeaking(); stopListening(); }
@@ -115,12 +115,12 @@ $("f-signup").addEventListener("submit", async (e) => {
       const { error } = await sb.auth.signInAnonymously();
       if (error) throw new Error(T("Could not start a session. Check your connection."));
     }
-    await callAccount({ action: "register", display_name: name, username, district, upazila, password });
+    const reg = await callAccount({ action: "register", display_name: name, username, district, upazila, password });
     // (No sign-out first: setting the password already ended the anonymous session on the server.)
     const { error } = await sb.auth.signInWithPassword({ email: loginEmail(username), password });
     if (error) throw new Error(T("Account created. Please log in."));
     $("s-password").value = "";
-    await route();
+    if (reg.recovery_code) showCode(reg.recovery_code, username); else await route();
   } catch (x) { err.textContent = x.message; }
   finally { $("s-btn").disabled = false; }
 });
@@ -143,7 +143,78 @@ $("f-login").addEventListener("submit", async (e) => {
   finally { $("l-btn").disabled = false; }
 });
 
+// ---------------------------------------------------------------- recovery code
+// Shown once after sign-up and after a reset (each code works once). The user must tick "saved" to continue.
+let CODE = null;
+function showCode(code, username) {
+  CODE = { code, username };
+  $("code-val").textContent = code; $("code-ok").checked = false; $("code-go").disabled = true;
+  showAuth("v-code");
+}
+async function copyText(t, btn) {
+  try { await navigator.clipboard.writeText(t); } catch {
+    const ta = Object.assign(document.createElement("textarea"), { value: t }); document.body.append(ta); ta.select();
+    try { document.execCommand("copy"); } catch { /* */ } ta.remove();
+  }
+  const old = btn.textContent; btn.textContent = T("Copied"); setTimeout(() => (btn.textContent = old), 1500);
+}
+function saveCodeFile(code, username) {
+  const txt = `Bill Bachao recovery code\nUsername: ${username}\nCode: ${code}\n\nUse it on the log-in screen: "Forgot your password?". Each code works once.\n`;
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([txt], { type: "text/plain" })), download: `bill-bachao-recovery-${username}.txt` });
+  document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+$("code-copy").addEventListener("click", (e) => copyText(CODE.code, e.currentTarget));
+$("code-dl").addEventListener("click", () => saveCodeFile(CODE.code, CODE.username));
+$("code-ok").addEventListener("change", (e) => ($("code-go").disabled = !e.target.checked));
+$("code-go").addEventListener("click", async () => { CODE = null; $("code-val").textContent = ""; await route(); });
+
+$("go-recover").addEventListener("click", () => { $("rc-username").value = $("l-username").value; showAuth("v-recover"); });
+$("rc-back").addEventListener("click", () => showAuth("v-login"));
+$("f-recover").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const username = $("rc-username").value.trim().toLowerCase(), code = $("rc-code").value, password = $("rc-password").value, err = $("rc-err");
+  err.textContent = "";
+  if (!USERNAME.test(username) || code.replace(/[^a-z0-9]/gi, "").length !== 12) return (err.textContent = T("Enter your username and the 12-character code."));
+  const pwErr = passwordProblem(password, username); if (pwErr) return (err.textContent = pwErr);
+  $("rc-btn").disabled = true;
+  try {
+    // Signed out: the request carries only the public key; the server checks the code.
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/account`, { method: "POST",
+      headers: { "content-type": "application/json", apikey: SUPABASE_KEY, authorization: `Bearer ${SUPABASE_KEY}` },
+      body: JSON.stringify({ action: "recover", username, code, password }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(T(j.error || "Something went wrong. Try again."));
+    await sb.auth.signOut({ scope: "local" });
+    const { error } = await sb.auth.signInWithPassword({ email: loginEmail(username), password });
+    if (error) throw new Error(T("Password changed. Please log in."));
+    $("rc-code").value = $("rc-password").value = "";
+    if (j.recovery_code) showCode(j.recovery_code, username); else await route();
+  } catch (x) { err.textContent = x.message; }
+  finally { $("rc-btn").disabled = false; }
+});
+
 // ---------------------------------------------------------------- account screen
+$("a-code-btn").addEventListener("click", async () => {
+  $("a-code-ok").textContent = $("a-code-err").textContent = ""; $("a-code-btn").disabled = true;
+  try {
+    const j = await callAccount({ action: "new_code" });
+    $("a-code").textContent = j.recovery_code; $("a-code").hidden = false;
+    $("a-code-ok").textContent = T("Save this code now. It is shown only once, and your old code no longer works.");
+    saveCodeFile(j.recovery_code, S.profile?.username ?? "account");
+  } catch (x) { $("a-code-err").textContent = x.message; }
+  finally { $("a-code-btn").disabled = false; }
+});
+$("d-confirm").addEventListener("input", (e) => ($("d-btn").disabled = e.target.value.trim().toLowerCase() !== (S.profile?.username ?? "\u0000")));
+$("d-btn").addEventListener("click", async () => {
+  $("d-err").textContent = ""; $("d-btn").disabled = true;
+  try {
+    await callAccount({ action: "delete", confirm: $("d-confirm").value });
+    await sb.auth.signOut({ scope: "local" });
+    S.meters = []; S.profile = null; AG.msgs = []; stopSpeaking();
+    $("d-confirm").value = ""; $("a-code").hidden = true; $("a-code").textContent = "";
+    showAuth("v-signup"); $("s-err").textContent = T("Your account and all its data were deleted.");
+  } catch (x) { $("d-err").textContent = x.message; $("d-btn").disabled = false; }
+});
 $("f-pw").addEventListener("submit", async (e) => {
   e.preventDefault();
   const pw = $("p-new").value, err = $("p-err"), ok = $("p-ok");
@@ -158,6 +229,7 @@ $("f-pw").addEventListener("submit", async (e) => {
 $("h-out").addEventListener("click", async () => {
   await sb.auth.signOut({ scope: "local" });
   S.meters = []; S.profile = null; AG.msgs = []; stopSpeaking();
+  $("a-code").hidden = true; $("a-code").textContent = ""; $("a-code-ok").textContent = ""; $("d-confirm").value = ""; $("d-btn").disabled = true;
   showAuth("v-login");
 });
 
