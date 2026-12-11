@@ -330,3 +330,53 @@ test("backup hours count only light loads (fans, lights, fridge, router, TV), ne
   assert.equal(E.backupHours(4.608, 0.43), 9.6);
   assert.equal(E.backupHours(0, 0.43), 0);
 });
+
+// ---------- export rules (Sep 2026 notice), solar loan, setup comparison ----------
+const SAR = { ...SAT, exportShare: 0.9, incentiveNeedsBattery: true, exportAfter: 8.39, loan: { rate: 0.06, years: 10, graceYears: 1 } };
+test("Tk 10.50 counts only with a battery by default; the user can say their power company confirmed it without one", () => {
+  const none = E.solarDesign({ ...SB, kw: 5 }, SAR);
+  assert.deepEqual(none.incentive, { applies: false, reason: "battery" });
+  assert.ok(Math.abs(none.year1.exportTk - none.year1.exportKwh * 8.39 * 0.9) < 1, "bulk rate, 90% paid");
+  const ok = E.solarDesign({ ...SB, kw: 5, incentiveWithoutBattery: true }, SAR);
+  assert.equal(ok.incentive.applies, true);
+  assert.ok(Math.abs(ok.year1.exportTk - ok.year1.exportKwh * 10.5 * 0.9) < 1, "Tk 10.50, 90% paid");
+  const bat = E.solarDesign({ ...SB, kw: 5, batteryKwh: 5.12 }, SAR);
+  assert.equal(bat.incentive.applies, true);
+  assert.equal(E.solarDesign({ ...SB, kw: 5, batteryKwh: 5.12, exportEligible: false }, SAR).incentive.reason, "deadline");
+  assert.equal(E.solarDesign({ ...SB, kw: 5, netMetering: false }, SAR).incentive.reason, "selfuse");
+});
+test("solar loan: one year interest only, then equal instalments; the cash flow starts from your own money", () => {
+  const L = E.loanPlan(200000, { rate: 0.06, years: 10, graceYears: 1 });
+  assert.equal(L.graceMonthly, 1000);
+  assert.ok(Math.abs(L.monthly - 2401) <= 1, String(L.monthly)); // 2 lakh over 9 years at 6% (0.5% a month, 108 months)
+  assert.equal(L.byYear.length, 10);
+  assert.ok(Math.abs(L.totalInterest - (1000 * 12 + L.byYear.slice(1).reduce((s, v) => s + v, 0) - 200000)) <= 1);
+  const cash = E.solarDesign({ ...SB, kw: 4 }, SAR), loan = E.solarDesign({ ...SB, kw: 4, loanShare: 0.8 }, SAR);
+  assert.equal(loan.loan.amount, Math.round(cash.capex.total * 0.8));
+  assert.equal(loan.loan.own, cash.capex.total - loan.loan.amount);
+  assert.equal(loan.cashflow[0].loan, Math.round(loan.loan.graceMonthly * 12));
+  assert.equal(loan.cashflow[10].loan, 0, "repaid after 10 years");
+  assert.ok(Math.abs(cash.netGain - loan.netGain - loan.loan.totalInterest) <= 30, "a loan costs exactly its interest over the years");
+  assert.ok(loan.lcoe > cash.lcoe, "interest raises the cost per unit");
+  assert.equal(E.loanPlan(0, SAR.loan).amount, 0);
+});
+test("solarCompare: four setups of the same panels; the best is the one with the most money left", () => {
+  const c = E.solarCompare({ ...SB, kw: 3 }, SAR);
+  assert.deepEqual(c.options.map(o => o.id), ["nem", "nem_battery", "self", "self_battery"]);
+  const top = Math.max(...c.options.map(o => o.netGain));
+  assert.equal(c.options.find(o => o.id === c.best).netGain, top);
+  assert.equal(c.options.find(o => o.id === "nem_battery").incentive, true);
+  assert.equal(c.options.find(o => o.id === "nem").incentive, false);
+});
+test("solarAssumptionsFromRow reads the database row; rows without the newer columns get the defaults", () => {
+  const row = { sun_hours: "4.5", performance_ratio: "0.75", fixed_cost: 25000, cost_per_kw: 48000, battery_cost_per_kwh: 20000, battery_life_years: 10, battery_roundtrip: "0.90",
+    battery_usable: "0.90", inverter_cost_per_kw: 12000, inverter_life_years: 12, degradation_first: "0.010", degradation_per_year: "0.005", om_pct: "0.010", export_incentive: "10.50",
+    incentive_until: "2030-02-28", export_after: "8.39", panel_watts: 620, panel_area_m2: "2.70", roof_m2_per_kw: "7.0", grid_co2_kg: "0.591", analysis_years: 25,
+    season_kwh_per_kw_day: SA.seasonKwhPerKwDay, hybrid_premium_per_kw: 10000, battery_types: { lfp: { cost_per_kwh: 20000, life_years: 10, usable: 0.9, roundtrip: 0.9 } } };
+  const a = E.solarAssumptionsFromRow(row, Date.parse("2027-02-28"));
+  assert.equal(a.exportShare, 0.9); assert.equal(a.incentiveNeedsBattery, true); assert.deepEqual(a.loan, { rate: 0.06, years: 10, graceYears: 1 });
+  assert.equal(a.exportAfter, 8.39); assert.equal(a.costPerKw, 48000); assert.equal(a.batteryTypes.lfp.costPerKwh, 20000);
+  assert.ok(Math.abs(a.incentiveYears - 3) < 0.01);
+  const b = E.solarAssumptionsFromRow({ ...row, export_share: "1", incentive_needs_battery: false, loan: { rate: 0.05, years: 8, grace_years: 0 } });
+  assert.equal(b.exportShare, 1); assert.equal(b.incentiveNeedsBattery, false); assert.deepEqual(b.loan, { rate: 0.05, years: 8, graceYears: 0 });
+});
