@@ -22,7 +22,7 @@ ${who}
 Rules:
 - Get every number from a tool. Never invent tariffs, units, bills or savings. If a tool cannot answer, say so.
 - Call get_overview first when you need the user's meters, use, bills or balances.
-- Business, industry and agriculture rates are placeholders until verified: say so when you quote them.
+- Industry rates are placeholders until verified: say so when you quote them. Home, business and agriculture rates follow the BERC order of 1 June 2026.
 - Safety: never advise an AC above 27°C, never advise turning cooling off in dangerous heat (feels like 41°C or more), and never give medical advice (emergency: call 999).
 - For general advice (peak hours, safe cooling, tariff rules, app help) use search_knowledge and name the source title.
 - Do not state any figure (percentages, kWh, taka, hours, temperatures) that did not come from a tool result. Never do your own arithmetic or add savings up: copy numbers from tool results (for several ideas together use saving_ideas.all_together).
@@ -35,7 +35,7 @@ const TOOLS = [
   { name: "estimate_bill", description: "Bill breakdown for a meter. Without units it uses this month's projection.", parameters: { type: "object", properties: { meter: { type: "string", description: "Meter name, e.g. 'Home meter'. Optional." }, units: { type: "number", description: "kWh for the month. Optional." } } } },
   { name: "what_if", description: "Change one appliance's hours per day or quantity and get the kWh and taka saved per month.", parameters: { type: "object", properties: { meter: { type: "string" }, appliance: { type: "string", description: "Appliance name, e.g. 'AC'" }, hours_per_day: { type: "number" }, quantity: { type: "integer" } }, required: ["appliance"] } },
   { name: "saving_ideas", description: "Ranked ways to cut this meter's bill: for each appliance, the kWh and taka saved per month by running it one hour less a day.", parameters: { type: "object", properties: { meter: { type: "string" } } } },
-  { name: "solar_plan", description: "Rooftop solar design for a meter: cost, monthly benefit, payback, 25-year gain. Optional kw (size), battery_kwh (packs sold: LiFePO4 2.56, 5.12, 10.24, 15.36; lead-acid 2.4, 4.8, 9.6), battery_type (lfp or lead), net_metering (default true). Without kw it picks the size that covers all units.", parameters: { type: "object", properties: { meter: { type: "string" }, kw: { type: "number" }, battery_kwh: { type: "number" }, battery_type: { type: "string", enum: ["lfp", "lead"] }, net_metering: { type: "boolean" } } } },
+  { name: "solar_plan", description: "Rooftop solar design for a meter: cost, monthly benefit, payback, 25-year gain. Optional kw (size), battery_kwh (packs sold: LiFePO4 2.56, 5.12, 10.24, 15.36; lead-acid 2.4, 4.8, 9.6), battery_type (lfp or lead), net_metering (default true), loan_share (0 to 1). Without kw it picks the size that covers all units.", parameters: { type: "object", properties: { meter: { type: "string" }, kw: { type: "number" }, battery_kwh: { type: "number" }, battery_type: { type: "string", enum: ["lfp", "lead"] }, net_metering: { type: "boolean" }, loan_share: { type: "number", description: "Share of the cost borrowed as a solar loan, 0 to 1" } } } },
   { name: "weather", description: "Forecast for the user's area (3 days) and weather tips for their appliances.", parameters: { type: "object", properties: {} } },
   { name: "tonight_challenge", description: "Tonight's 7 to 11 PM challenge: actions from the user's appliances and kWh each moves.", parameters: { type: "object", properties: {} } },
   { name: "search_knowledge", description: "Search Bill Bachao's knowledge base (tariff rules, peak hours, safe cooling, app help).", parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } },
@@ -131,26 +131,20 @@ async function runTool(c: Ctx, name: string, args: any): Promise<unknown> {
     case "solar_plan": {
       const m = pickMeter(c, args.meter); if (!m || !c.solar) return { error: "no meter or no solar assumptions" };
       const f = meterFacts(c, m), A = c.solar, share = E.daytimeShare(f.list) ?? +A.daytime_share;
-      const yrs = Math.max(0, Math.min(3, (new Date(A.incentive_until).getTime() - Date.now()) / (365.25 * 864e5)));
-      const a = { sunHours: +A.sun_hours, performanceRatio: +A.performance_ratio, fixedCost: +A.fixed_cost, costPerKw: +A.cost_per_kw, batteryCostPerKwh: +A.battery_cost_per_kwh,
-        batteryLifeYears: +A.battery_life_years, batteryRoundtrip: +A.battery_roundtrip, batteryUsable: +A.battery_usable, inverterCostPerKw: +A.inverter_cost_per_kw,
-        inverterLifeYears: +A.inverter_life_years, degradationFirst: +A.degradation_first, degradationPerYear: +A.degradation_per_year, omPct: +A.om_pct,
-        exportIncentive: +A.export_incentive, exportAfter: +A.export_after, incentiveYears: yrs, panelWatts: +A.panel_watts, panelAreaM2: +A.panel_area_m2,
-        roofM2PerKw: +A.roof_m2_per_kw, gridCo2Kg: +A.grid_co2_kg, analysisYears: +A.analysis_years, seasonKwhPerKwDay: A.season_kwh_per_kw_day,
-        hybridPremiumPerKw: +(A.hybrid_premium_per_kw ?? 0),
-        batteryTypes: Object.fromEntries(Object.entries(A.battery_types ?? {}).map(([k, t]: [string, any]) => [k, { costPerKwh: +t.cost_per_kwh, lifeYears: +t.life_years, usable: +t.usable, roundtrip: +t.roundtrip }])) };
+      const a = E.solarAssumptionsFromRow(A);
       const base = { monthKwh: f.units, category: m.category, daytimeShare: share, netMetering: args.net_metering !== false, batteryKwh: Math.max(0, +args.battery_kwh || 0), batteryType: args.battery_type === "lead" ? "lead" : "lfp",
-        exportEligible: Date.now() <= new Date(A.install_deadline).getTime() };
+        exportEligible: Date.now() <= new Date(A.install_deadline).getTime(), loanShare: Math.max(0, Math.min(1, +args.loan_share || 0)) };
       const kw = +args.kw > 0 ? +args.kw : E.kwForShare(100, base, a, c.tariffs).kw;
       const d = E.solarDesign({ ...base, kw }, a, c.tariffs);
       const load = E.essentialLoadKw(f.list);
       return { meter: m.label, system_kw: d.kw, battery_kwh: d.batteryKwh, battery_type: d.batteryKwh ? d.batteryType : null, net_metering: d.netMetering, covers_percent_of_use: d.coveragePct, total_cost_tk: d.capex.total,
         cost_parts_tk: { panels_inverter_install: d.capex.panels, battery: d.capex.battery, hybrid_inverter_extra: d.capex.hybrid },
         power_cut_backup_hours: d.batteryKwh ? E.backupHours(d.batteryUsableKwh, load) : 0,
-        tk_benefit_per_month: Math.round(d.monthly.netTk), payback_years: d.paybackYears, payback_years_without_export_income: d.paybackNoExport,
+        tk_benefit_per_month: Math.round(d.monthly.netTk), tk_10_50_export_price_counted: d.incentive.applies, why_not_counted: d.incentive.reason,
+        loan: d.loan.amount ? { amount_tk: d.loan.amount, up_front_tk: d.loan.own, monthly_instalment_tk: d.loan.monthly, years: d.loan.years, grace_years: d.loan.graceYears, interest_total_tk: d.loan.totalInterest } : null, payback_years: d.paybackYears, payback_years_without_export_income: d.paybackNoExport,
         net_gain_tk_over_years: d.netGain, years: d.years, irr_percent: d.irr == null ? null : Math.round(d.irr * 1000) / 10, bill_before_tk: Math.round(d.monthly.billBefore),
         bill_after_tk: Math.round(d.monthly.billAfter), panels: d.panelCount, roof_m2: d.roofM2, daytime_share: share, cost_per_kw_verified: !!A.verified,
-        note: "Costs are market estimates, not installer quotes; get two quotes. Tk 10.50 per exported unit applies only if installed before 28 Feb 2027 (up to 3 years); whether a battery is required for it is unclear. On-grid panels without a battery switch off in a power cut. Under net metering a battery adds backup but no saving. The solar section of the app lets the user change size, share, battery and roof." };
+        note: "Costs are market estimates, not installer quotes; get two quotes. Tk 10.50 per exported unit (Power Division notice, 1 Sep 2026) is for systems installed by 28 Feb 2027, paid to 28 Feb 2030; news reports tie it to battery-backed systems, so it is counted only with a battery unless the user's distribution company confirms otherwise. The distribution company keeps 10% of each export payout. Leftover units after that are counted at the bulk rate. On-grid panels without a battery switch off in a power cut. A government solar loan fund lends at up to 6% a year for up to 10 years with one year interest only. The solar section of the app lets the user change size, share, battery, loan and roof, and compares setups." };
     }
     case "weather": {
       const days = await weatherDays(c);

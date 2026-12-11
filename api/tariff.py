@@ -1,6 +1,6 @@
 """Bangladesh residential (LT-A) electricity tariff calculator.
 
-Rates: BERC order effective from the June 2026 billing cycle.
+Rates: BERC order effective 1 June 2026 (bdnews24 and Ittefaq, 3 June 2026).
 Verify against a real bill before relying on it; keep rates in the
 `tariff_slabs` table in production and load them from there.
 """

@@ -36,6 +36,7 @@
         <button class="btn" id="s-btn" type="submit">Create account →</button>
       </form>
       <button class="link" id="go-login" type="button">I already have an account: log in</button>
+      <button class="link" id="go-demo" type="button">Just looking? Open a demo household →</button>
     </div>
   </section>
 
@@ -48,7 +49,35 @@
       <div class="err" id="l-err" role="alert" data-dyn></div>
       <button class="btn" id="l-btn" type="submit">Log in →</button>
     </form>
+    <button class="link" id="go-recover" type="button">Forgot your password?</button>
     <button class="link" id="go-signup" type="button">Create a new account instead</button>
+  </section>
+
+  <section id="v-recover" hidden>
+    <form id="f-recover" class="card" novalidate>
+      <h2>Reset your password</h2>
+      <p class="lead" style="font-size:14px">Use the recovery code you saved when you made your account.</p>
+      <label>Username<input id="rc-username" autocapitalize="off" autocomplete="username" maxlength="24" required></label>
+      <label>Recovery code<input id="rc-code" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="16" placeholder="XXXX-XXXX-XXXX" required></label>
+      <label>New password<span class="pw"><input id="rc-password" type="password" autocomplete="new-password" minlength="8" maxlength="72" required><button type="button" class="eye" data-for="rc-password" data-dyn>Show</button></span></label>
+      <div class="err" id="rc-err" role="alert" data-dyn></div>
+      <button class="btn" id="rc-btn" type="submit">Set new password →</button>
+    </form>
+    <button class="link" id="rc-back" type="button">Back to log in</button>
+  </section>
+
+  <section id="v-code" hidden>
+    <div class="card">
+      <h2>Save your recovery code</h2>
+      <p class="lead" style="font-size:14px">If you forget your password, this code lets you set a new one. Bill Bachao has no email or phone for you, so nobody else can reset it. It is shown only once.</p>
+      <div class="rcode" id="code-val" data-dyn></div>
+      <div class="row2">
+        <button class="btn ghost" id="code-copy" type="button">Copy</button>
+        <button class="btn ghost" id="code-dl" type="button">Save as a file</button>
+      </div>
+      <label class="chk"><input type="checkbox" id="code-ok"><span>I have saved this code somewhere safe</span></label>
+      <button class="btn" id="code-go" type="button" disabled>Continue →</button>
+    </div>
   </section>
 </main>
 
@@ -100,7 +129,7 @@
               <button type="button" data-cat="agriculture">🌾 Agriculture</button>
             </div>
             <div class="two">
-              <label>Sanctioned load (kW)<input id="m-kw" type="number" inputmode="decimal" min="0" step="0.5" placeholder="0"></label>
+              <label>Sanctioned load (kW)<input id="m-kw" type="number" inputmode="decimal" min="0" step="0.5" placeholder="e.g. 2"></label>
               <label id="m-bal-wrap">Current balance (Tk)<input id="m-balance" type="number" inputmode="decimal" min="0" step="1" placeholder="1120"></label>
             </div>
             <div class="hint" style="margin-top:-4px">Sanctioned load is printed on your bill. Leave it empty if you don't know.</div>
@@ -197,7 +226,22 @@
           <div class="err" id="p-err" role="alert" data-dyn></div><div class="ok" id="p-ok" data-dyn></div>
           <button class="btn ghost" id="p-btn" type="submit">Save new password</button>
         </form>
+        <p class="hint" id="a-demo" hidden>This is a demo household. It stays on this device until you log out.</p>
         <button class="link" id="h-out" type="button">Log out of this device</button>
+      </div>
+      <div class="card narrow stack">
+        <h2>Recovery code</h2>
+        <p class="hint">The code resets your password if you forget it. Making a new one stops the old one from working.</p>
+        <div class="rcode" id="a-code" hidden data-dyn></div>
+        <div class="ok" id="a-code-ok" data-dyn></div><div class="err" id="a-code-err" role="alert" data-dyn></div>
+        <button class="btn ghost" id="a-code-btn" type="button">Make a new recovery code</button>
+      </div>
+      <div class="card narrow stack danger-zone">
+        <h2>Delete my data</h2>
+        <p class="hint">Deletes your account, meters, appliances, readings, recharges and challenge history from Bill Bachao. This cannot be undone.</p>
+        <label>Type your username to confirm<input id="d-confirm" autocapitalize="off" autocomplete="off" maxlength="24"></label>
+        <div class="err" id="d-err" role="alert" data-dyn></div>
+        <button class="btn danger" id="d-btn" type="button" disabled>Delete my account and data</button>
       </div>
     </section>
     <p class="muted center" id="status" data-dyn></p>

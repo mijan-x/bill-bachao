@@ -2,18 +2,21 @@
 // Superset of web/logic.js: same residential tariff plus categories, appliances,
 // prepaid balance, slab warning, what-if and solar. Pure functions, no I/O.
 // Rates come from a tariff table (the `tariffs` DB table in production). The built-in
-// TARIFFS.home entry mirrors api/tariff.py (BERC June 2026). Other categories are
-// EXAMPLE values and must be replaced by dated, sourced rows before the demo.
+// TARIFFS entries follow the BERC order effective 1 June 2026 (bdnews24 and Ittefaq, 3 June 2026):
+// home mirrors api/tariff.py; business is LT commercial and office, agriculture is LT irrigation.
+// Demand charges (Tk per kW of sanctioned load, unchanged in June 2026) are from ebill.info.bd's tariff list;
+// check them against a real bill. Industry is still an EXAMPLE value (sources disagree) and stays unverified.
 (function (root) {
   const r2 = x => Math.round(x * 100) / 100;
   const VAT = 0.05;
 
   const TARIFFS = {
-    home: { kind: "slab", verified: true, vat: VAT, lifeline: { max: 50, rate: 4.63 }, demandRate: 0,
+    home: { kind: "slab", verified: true, vat: VAT, lifeline: { max: 50, rate: 4.63 }, demandRate: 42,
       slabs: [[75, 5.26], [200, 8.5], [300, 9.1], [400, 9.62], [600, 15.01], [Infinity, 17.35]] },
-    business: { kind: "flat", verified: false, vat: VAT, rate: 10.5, peakRate: 13.0, demandRate: 100 },
+    // rate: flat rate for a meter without time-of-use; with peak units, the rest are billed at offPeakRate.
+    business: { kind: "flat", verified: true, vat: VAT, rate: 15.36, peakRate: 18.43, offPeakRate: 13.82, demandRate: 90 },
     industry: { kind: "flat", verified: false, vat: VAT, rate: 9.5, peakRate: 12.0, demandRate: 120 },
-    agriculture: { kind: "flat", verified: false, vat: VAT, rate: 5.0, peakRate: 5.0, demandRate: 0 },
+    agriculture: { kind: "flat", verified: true, vat: VAT, rate: 6.04, peakRate: 6.04, demandRate: 42 },
   };
 
   // ---------- bills ----------
@@ -45,7 +48,8 @@
     const kw = opts.kw || 0;
     if (t.kind === "slab") { const b = slabBill(units, t, kw); b.category = category; b.verified = !!t.verified; return b; }
     const peak = Math.min(opts.peakUnits || 0, units), off = units - peak;
-    const energy = off * t.rate + peak * t.peakRate, demand = kw * t.demandRate, vat = (energy + demand) * t.vat;
+    const offRate = peak > 0 && t.offPeakRate != null ? t.offPeakRate : t.rate;
+    const energy = off * offRate + peak * t.peakRate, demand = kw * t.demandRate, vat = (energy + demand) * t.vat;
     return { category, units, energy: r2(energy), demand: r2(demand), vat: r2(vat), total: r2(energy + demand + vat),
       blocks: [], rate: t.rate, toNext: null, peakUnits: peak, verified: !!t.verified };
   }
@@ -136,7 +140,9 @@
   //    batteryCostPerKwh, batteryLifeYears, batteryRoundtrip, batteryUsable, inverterCostPerKw, inverterLifeYears,
   //    degradationFirst, degradationPerYear, omPct, exportIncentive, exportAfter, incentiveYears, panelWatts, panelAreaM2,
   //    roofM2PerKw, gridCo2Kg, analysisYears, seasonKwhPerKwDay[12]
-  // inp: { monthKwh, category, kw, batteryKwh, daytimeShare, derate, netMetering, exportEligible, tariffGrowth }
+  //    exportShare (part of each export payout the owner gets), incentiveNeedsBattery, loan { rate, years, graceYears }
+  // inp: { monthKwh, category, kw, batteryKwh, daytimeShare, derate, netMetering, exportEligible, incentiveWithoutBattery,
+  //        tariffGrowth, loanShare }
   // Two ways to use the panels:
   //  - netMetering true: a two-way meter credits every exported unit against later imports (credits carry forward,
   //    leftover credit is paid every 3 months at the export rate). When the grid stores your surplus for free a battery
@@ -192,26 +198,50 @@
     }
     return { ...t, billBefore: before * 12, gens };
   }
+  // Tk 10.50 export price (Power Division notice, 1 Sep 2026): for systems installed by the deadline, on net metering.
+  // News reports tie it to battery-backed systems and the notice prices it on solar plus battery, so by default
+  // (a.incentiveNeedsBattery) it counts only with a battery, unless the user's distribution company confirmed otherwise.
+  function incentiveStatus(inp, a) {
+    if (inp.netMetering === false) return { applies: false, reason: "selfuse" };
+    if (!inp.exportEligible) return { applies: false, reason: "deadline" };
+    if (a.incentiveNeedsBattery && !(inp.batteryKwh > 0) && !inp.incentiveWithoutBattery) return { applies: false, reason: "battery" };
+    return { applies: true, reason: null };
+  }
+  // Solar loan: loanShare of the cost borrowed at a.loan.rate a year (all fees in), a.loan.graceYears paying interest only,
+  // then equal monthly instalments to the end of a.loan.years. Returns the Tk paid in each year (index 0 = year 1).
+  function loanPlan(amount, loan) {
+    const L = loan || {}, rate = +L.rate || 0, years = Math.max(1, Math.round(+L.years || 10)), grace = Math.max(0, Math.min(years - 1, Math.round(+L.graceYears || 0)));
+    if (!(amount > 0)) return { amount: 0, graceMonthly: 0, monthly: 0, totalInterest: 0, years: 0, graceYears: 0, rate, byYear: [] };
+    const r = rate / 12, n = (years - grace) * 12, graceMonthly = amount * r;
+    const monthly = r > 0 ? (amount * r) / (1 - Math.pow(1 + r, -n)) : amount / n;
+    const byYear = [...Array(years)].map((_, i) => (i < grace ? graceMonthly : monthly) * 12);
+    return { amount: Math.round(amount), graceMonthly: Math.round(graceMonthly), monthly: Math.round(monthly), years, graceYears: grace, rate,
+      totalInterest: Math.round(byYear.reduce((s, v) => s + v, 0) - amount), byYear };
+  }
   function solarRun(inp, a, table, exportOn) {
     const years = a.analysisYears || 25, capex = solarCapex(inp.kw, inp.batteryKwh, a, inp), g = inp.tariffGrowth || 0, B = batterySpec(a, inp.batteryType);
-    const incYears = inp.exportEligible ? Math.max(0, Math.min(a.incentiveYears ?? 3, 3)) : 0;
-    const flows = [-capex.total], yearly = [];
-    let cum = -capex.total, payback = null, totalGen = 0, totalCost = capex.total;
+    const incYears = incentiveStatus(inp, a).applies ? Math.max(0, Math.min(a.incentiveYears ?? 3, 3)) : 0;
+    const paidShare = a.exportShare ?? 1; // the distribution company keeps 10% of each payout (maintenance charge)
+    const loan = loanPlan(capex.total * Math.max(0, Math.min(1, inp.loanShare || 0)), a.loan);
+    const own = capex.total - loan.amount;
+    const flows = [-own], yearly = [];
+    let cum = -own, payback = null, totalGen = 0, totalCost = capex.total;
     for (let y = 1; y <= years; y++) {
       const age = (1 - a.degradationFirst) * Math.pow(1 - a.degradationPerYear, y - 1);
       const share = Math.max(0, Math.min(1, incYears - (y - 1)));
-      const rate = exportOn ? share * a.exportIncentive + (1 - share) * a.exportAfter : 0;
+      const rate = exportOn ? (share * a.exportIncentive + (1 - share) * a.exportAfter) * paidShare : 0;
       const r = solarYear(inp, a, table, age, rate), scale = Math.pow(1 + g, y - 1);
-      const om = a.omPct * capex.panels;
+      const om = a.omPct * capex.panels, loanPay = loan.byYear[y - 1] || 0;
       let repl = 0;
       if (inp.kw > 0 && y % a.inverterLifeYears === 0) repl += inp.kw * a.inverterCostPerKw;
       if (inp.batteryKwh > 0 && y % B.lifeYears === 0) repl += inp.batteryKwh * B.costPerKwh;
-      const net = r.avoided * scale + r.exportTk - om - repl;
+      const net = r.avoided * scale + r.exportTk - om - repl - loanPay;
       const prev = cum; cum += net; flows.push(net); totalGen += r.gen; totalCost += om + repl;
       if (payback == null && cum >= 0 && net > 0) payback = (y - 1) + (-prev) / net;
-      yearly.push({ y, gen: r.gen, avoided: r.avoided * scale, exportTk: r.exportTk, om, repl, net, cum, r });
+      yearly.push({ y, gen: r.gen, avoided: r.avoided * scale, exportTk: r.exportTk, om, repl, loanPay, net, cum, r });
     }
-    return { capex, flows, yearly, payback, totalGen, totalCost, net: cum };
+    totalCost += loan.totalInterest; // what the solar units cost over the panels' life, loan interest included
+    return { capex, flows, yearly, payback, totalGen, totalCost, net: cum, loan, own };
   }
   function irr(flows) {
     const npv = r => flows.reduce((s, v, i) => s + v / Math.pow(1 + r, i), 0);
@@ -230,7 +260,9 @@
     const offset = monthKwh * 12 - r1.imported;
     return {
       kw, batteryKwh, batteryType: inp.batteryType || "lfp", batteryUsableKwh: r2(batteryKwh * batterySpec(a, inp.batteryType).usable), netMetering: i2.netMetering, panelCount, panelWatts: a.panelWatts, roofM2: Math.round(kw * a.roofM2PerKw),
-      capex: withEx.capex,
+      capex: withEx.capex, incentive: incentiveStatus(i2, a), exportPaidShare: a.exportShare ?? 1,
+      loan: { amount: withEx.loan.amount, own: Math.round(withEx.own), monthly: withEx.loan.monthly, graceMonthly: withEx.loan.graceMonthly, graceYears: withEx.loan.graceYears,
+        years: withEx.loan.years, rate: withEx.loan.rate, totalInterest: withEx.loan.totalInterest },
       year1: { genKwh: r2(r1.gen), usedKwh: r2(r1.used), shiftedKwh: r2(r1.shifted), creditKwh: r2(r1.credited), exportKwh: r2(r1.exported), wastedKwh: r2(r1.wasted),
         importKwh: r2(r1.imported), billBefore: r2(r1.billBefore), billAfter: r2(r1.billAfter), avoidedTk: r2(y1.avoided), exportTk: r2(y1.exportTk), omTk: r2(y1.om), netTk: r2(benefit1) },
       monthly: { genKwh: r1.gens.map(r2), billBefore: r2(r1.billBefore / 12), billAfter: r2(r1.billAfter / 12), avoidedTk: r2(y1.avoided / 12), exportTk: r2(y1.exportTk / 12), netTk: r2(benefit1 / 12) },
@@ -241,7 +273,41 @@
       irr: irr(withEx.flows), netGain: Math.round(withEx.net), netGainNoExport: Math.round(noEx.net), years: a.analysisYears || 25,
       lcoe: withEx.totalGen > 0 ? r2(withEx.totalCost / withEx.totalGen) : null,
       co2TonnesYear: r2((r1.gen * a.gridCo2Kg) / 1000),
-      cashflow: withEx.yearly.map(y => ({ y: y.y, net: Math.round(y.net), cum: Math.round(y.cum), repl: Math.round(y.repl) })),
+      cashflow: withEx.yearly.map(y => ({ y: y.y, net: Math.round(y.net), cum: Math.round(y.cum), repl: Math.round(y.repl), loan: Math.round(y.loanPay) })),
+    };
+  }
+  // The four ways to set up the same panels, side by side: net metering or self-use, each without and with a battery.
+  // battery: { kwh, type } (the app passes one 5.12 kWh LiFePO4 pack). Best = largest net gain over the years.
+  function solarCompare(inp, a, table = TARIFFS, battery = { kwh: 5.12, type: "lfp" }) {
+    const opts = [
+      { id: "nem", netMetering: true, batteryKwh: 0 },
+      { id: "nem_battery", netMetering: true, batteryKwh: battery.kwh },
+      { id: "self", netMetering: false, batteryKwh: 0 },
+      { id: "self_battery", netMetering: false, batteryKwh: battery.kwh },
+    ].map(o => {
+      const d = solarDesign({ ...inp, netMetering: o.netMetering, batteryKwh: o.batteryKwh, batteryType: battery.type }, a, table);
+      return { id: o.id, netMetering: o.netMetering, batteryKwh: o.batteryKwh, cost: d.capex.total, monthlyNet: d.monthly.netTk, paybackYears: d.paybackYears,
+        netGain: d.netGain, coveragePct: d.coveragePct, incentive: d.incentive.applies };
+    });
+    const best = opts.reduce((b, o) => (o.netGain > b.netGain ? o : b), opts[0]);
+    return { options: opts, best: best.id };
+  }
+  // The solar_assumptions row (snake_case, numbers as strings) -> the engine's assumptions. Missing newer columns get the
+  // values the app used before they existed, so an older row still works.
+  function solarAssumptionsFromRow(A, now = Date.now()) {
+    const yrs = Math.max(0, Math.min(3, (new Date(A.incentive_until).getTime() - now) / (365.25 * 864e5)));
+    const L = A.loan || {};
+    return {
+      sunHours: +A.sun_hours, performanceRatio: +A.performance_ratio, fixedCost: +A.fixed_cost, costPerKw: +A.cost_per_kw,
+      batteryCostPerKwh: +A.battery_cost_per_kwh, batteryLifeYears: +A.battery_life_years, batteryRoundtrip: +A.battery_roundtrip, batteryUsable: +A.battery_usable,
+      hybridPremiumPerKw: +(A.hybrid_premium_per_kw ?? 0),
+      batteryTypes: Object.fromEntries(Object.entries(A.battery_types ?? {}).map(([k, t]) => [k, { costPerKwh: +t.cost_per_kwh, lifeYears: +t.life_years, usable: +t.usable, roundtrip: +t.roundtrip }])),
+      inverterCostPerKw: +A.inverter_cost_per_kw, inverterLifeYears: +A.inverter_life_years, degradationFirst: +A.degradation_first, degradationPerYear: +A.degradation_per_year,
+      omPct: +A.om_pct, exportIncentive: +A.export_incentive, exportAfter: +A.export_after, incentiveYears: yrs, panelWatts: +A.panel_watts, panelAreaM2: +A.panel_area_m2,
+      roofM2PerKw: +A.roof_m2_per_kw, gridCo2Kg: +A.grid_co2_kg, analysisYears: +A.analysis_years, seasonKwhPerKwDay: A.season_kwh_per_kw_day,
+      exportShare: A.export_share == null ? 0.9 : +A.export_share,
+      incentiveNeedsBattery: A.incentive_needs_battery == null ? true : !!A.incentive_needs_battery,
+      loan: { rate: L.rate == null ? 0.06 : +L.rate, years: L.years == null ? 10 : +L.years, graceYears: L.grace_years == null ? 1 : +L.grace_years },
     };
   }
   // Power-cut backup: the loads a home keeps on from a battery (fans, lights, fridge, router, TV), as an average draw in kW.
@@ -415,6 +481,6 @@
   }
 
   root.Energy = { TARIFFS, tariffsFromRows, daytimeShare, weatherTips, challengeActions, challengeTarget, streak, usageFromReadings, monthFromReadings, prepaidStatus, bill, marginalRate, dailyKwh, totalDailyKwh, monthlyKwh, shares, slabGuard,
-    costPerKwh, prepaidDaysLeft, recharge, lowBalance, whatIf, solarPlan, solarDesign, solarLimits, kwForShare, KW_STEP, KW_MIN, seasonFactors, batterySpec, essentialLoadKw, backupHours };
+    costPerKwh, prepaidDaysLeft, recharge, lowBalance, whatIf, solarPlan, solarDesign, solarCompare, solarAssumptionsFromRow, loanPlan, solarLimits, kwForShare, KW_STEP, KW_MIN, seasonFactors, batterySpec, essentialLoadKw, backupHours };
   if (typeof module !== "undefined" && module.exports) module.exports = root.Energy;
 })(typeof window !== "undefined" ? window : globalThis);
