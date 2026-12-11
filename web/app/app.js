@@ -14,6 +14,15 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
 const isoLocal = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const CAT_LABEL = { home: "Home", business: "Business", industry: "Industry", agriculture: "Agriculture" };
 const catL = (c) => (isBn() ? T(c) : CAT_LABEL[c]);
+// Scope: households first; shops are in beta; industry and agriculture come later, after their rates are checked.
+const SCOPE_PILL = { business: "Beta", industry: "Rough estimate · coming soon", agriculture: "Rough estimate · coming soon" };
+// One line under every bill figure: it is an estimate, and which official order the rates come from and from when.
+function rateNote(cat) {
+  const t = S.tariffs[cat];
+  const row = (S.tariffRows || []).filter((r) => r.category === cat).sort((x, y) => (x.effective_from < y.effective_from ? 1 : -1))[0];
+  if (!t || !t.verified || !row) return T("ⓘ A rough estimate, not your official bill. These rates are not yet checked against an official order.");
+  return `<span title="${esc(row.source || "")}">${T("ⓘ An estimate, not your official bill. Rates follow the BERC order effective {d}. Check your real bill for the exact amount.", { d: fmtDate(row.effective_from) })}</span>`;
+}
 // The app's default meter names follow the language; names the user typed stay as typed.
 const ml = (label) => (label === "Home meter" || label === "Shop meter" ? T(label) : label);
 const COLORS = ["#F59E0B", "#2563EB", "#0E9F6E", "#93B4F5", "var(--chart-rest)"];
@@ -315,7 +324,7 @@ function donut(shares, total) {
 
 function meterCard(m) {
   const x = meterMath(m);
-  const head = `<div class="row"><span class="eyebrow">${esc(ml(m.label))} · ${esc(T(m.billing))} · ${esc(catL(m.category))}</span>${x.t && !x.t.verified ? `<span class="pill gray" title="${esc(T("This category's rates are placeholders until checked against a real bill"))}">${esc(T("Rates not verified"))}</span>` : ""}</div>`;
+  const head = `<div class="row"><span class="eyebrow">${esc(ml(m.label))} · ${esc(T(m.billing))} · ${esc(catL(m.category))}</span>${SCOPE_PILL[m.category] ? `<span class="pill gray">${esc(T(SCOPE_PILL[m.category]))}</span>` : ""}</div>`;
   let main = "";
   if (!x.list.length) {
     main = `<div class="note amber">${esc(T("⚠️ No appliances yet. Add them so we can estimate your use."))}</div>`;
@@ -359,9 +368,9 @@ function meterCard(m) {
   const stats = !x.list.length ? "" : x.actual
     ? `<div class="stats"><div class="stat"><b>${n1(x.actual.perDay)}</b><span>${T("kWh a day (meter)")}</span></div><div class="stat"><b>${n0(x.actual.projected)}</b><span>${T("kWh this month (projected)")}</span></div><div class="stat"><b>${digits(x.evening)}%</b><span>${T("evening use (appliances)")}</span></div></div>`
     : `<div class="stats"><div class="stat"><b>${n1(x.day)}</b><span>${T("kWh a day (estimate)")}</span></div><div class="stat"><b>${n0(x.month)}</b><span>${T("kWh a month")}</span></div><div class="stat"><b>${digits(x.evening)}%</b><span>${T("evening use")}</span></div></div>`;
-  const idea = x.idea ? `<div class="note blue">💡 <span><b>${T("Easiest saving:")}</b> ${T("run your {x} one hour less a day. That saves about {k} kWh a day, or Tk {t} a month.", { x: esc(appl(x.idea.name)), k: kwhS(x.idea.dailyKwhSaved), t: n0(x.idea.monthlyTkSaved) })}</span></div>` : "";
+  const idea = x.idea ? `<div class="note blue">💡 <span><b>${T("Easiest saving:")}</b> ${T("run your {x} one hour less a day. That could save about {k} kWh a day, or Tk {t} a month.", { x: esc(appl(x.idea.name)), k: kwhS(x.idea.dailyKwhSaved), t: n0(x.idea.monthlyTkSaved) })}</span></div>` : "";
   const where = x.list.length ? `<div class="card"><h2>${T("Where {m}'s electricity goes", { m: esc(ml(m.label)) })}</h2>${donut(x.shares, x.month)}</div>` : "";
-  return `<div class="card meter-card">${head}${main}${stats}${idea}<div class="cardrow"><button class="btn" type="button" data-read="${m.id}">${T("📷 Read meter")}</button><button class="btn ghost" type="button" data-edit="${m.id}">${T("Edit meter")}</button></div></div>${where}`;
+  return `<div class="card meter-card">${head}${main}${stats}${x.list.length ? `<p class="hint">${rateNote(m.category)}</p>` : ""}${idea}<div class="cardrow"><button class="btn" type="button" data-read="${m.id}">${T("📷 Read meter")}</button><button class="btn ghost" type="button" data-edit="${m.id}">${T("Edit meter")}</button></div></div>${where}`;
 }
 
 // ---------------------------------------------------------------- weather and evening challenge
@@ -511,7 +520,7 @@ function renderEstimate() {
   const b = E.bill(d.category, month, { kw: +d.kw || 0 }, S.tariffs);
   $("m-est").innerHTML = `<span class="eyebrow">${T("Estimated usage")}</span><div class="big"><b style="font-size:34px">${T("{n} kWh/day", { n: n1(day) })}</b><span class="unit">${T("about {n} kWh a month", { n: n0(month) })}</span></div>
     <div class="row"><span>${T("Estimated monthly bill")}</span><b>${T("Tk {n}", { n: n0(b.total) })}</b></div>
-    ${t && !t.verified ? `<div class="hint">${T("ⓘ {c} rates are placeholders until checked against a real bill.", { c: catL(d.category) })}</div>` : `<div class="hint">${T("ⓘ BERC residential rates, June 2026, including 5% VAT.")}</div>`}`;
+    <div class="hint">${rateNote(d.category)}</div>`;
 }
 
 document.querySelectorAll("[data-billing]").forEach((b) => b.addEventListener("click", () => { S.editing.billing = b.dataset.billing; renderEditor(); }));
