@@ -1062,11 +1062,10 @@ function voiceUI() {
   mic.title = micLabel; mic.setAttribute("aria-label", micLabel);
   mic.textContent = V.busy ? "…" : V.listening ? "⏹" : "🎤";
   $("ag-auto").checked = V.autoread;
-  $("ag-auto").disabled = !TTS;
+  $("ag-auto").disabled = false;
   // A note when Bangla answers can't be spoken on this device.
   let note = "";
-  if (!TTS) note = T("This browser can't read answers aloud.");
-  else if (isBn() && TTS.getVoices().length && !pickVoice("bn")) note = T("This device has no Bangla voice, so Bangla answers may not be read aloud. On Android, install Google Text-to-speech; on Windows, add the Bangla speech pack.");
+
   $("ag-vnote").textContent = note;
 }
 function stopListening() {
@@ -1178,23 +1177,56 @@ function speakable(text, bn) {
   }
   return parts;
 }
-function speak(i) {
-  if (!TTS) return vStatus(T("This browser can't read answers aloud."));
-  stopSpeaking();
-  const text = i === -1 ? $("ag-log").querySelector(".msg.a")?.innerText.replace(/🔊.*$/s, "") ?? "" : AG.msgs[i]?.content ?? "";
-  const bn = /[ঀ-৿]/.test(text), voice = pickVoice(bn ? "bn" : "en");
-  const parts = speakable(text, bn); if (!parts.length) return;
-  V.speaking = i; renderAgent();
+// Answers are read by the `speak` function (Gemini text-to-speech: a natural Bangla or English voice). If it is not
+// available, the device's own voice (speechSynthesis) reads them instead.
+const AUD = { el: null, urls: [], token: 0 };
+function speakDevice(i, parts, bn) {
+  if (!TTS) return endSpeak(i);
+  const voice = pickVoice(bn ? "bn" : "en");
   parts.forEach((p, k) => {
     const u = new SpeechSynthesisUtterance(p);
     u.lang = bn ? "bn-BD" : "en-US"; if (voice) u.voice = voice; u.rate = bn ? 0.95 : 1;
-    if (k === parts.length - 1) u.onend = u.onerror = () => { if (V.speaking === i) { V.speaking = null; renderAgent(); } };
+    if (k === parts.length - 1) u.onend = u.onerror = () => endSpeak(i);
     TTS.speak(u);
   });
 }
+function endSpeak(i) { if (V.speaking === i) { V.speaking = null; if (!$("v-agent").hidden) renderAgent(); } }
+async function speakServer(i, parts, token) {
+  // First chunk is one short sentence so sound starts quickly; the rest are grouped up to about 300 characters.
+  const chunks = [];
+  for (const p of parts) {
+    const max = chunks.length ? 300 : 110;
+    if (chunks.length && (chunks[chunks.length - 1] + " " + p).length <= max) chunks[chunks.length - 1] += " " + p; else chunks.push(p.slice(0, 650));
+  }
+  const fetchChunk = async (t) => {
+    const { data: { session } } = await sb.auth.getSession();
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/speak`, { method: "POST", headers: { "content-type": "application/json", apikey: SUPABASE_KEY, authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ text: t }) });
+    if (!r.ok) throw new Error("tts " + r.status);
+    return URL.createObjectURL(await r.blob());
+  };
+  let next = fetchChunk(chunks[0]);
+  for (let k = 0; k < chunks.length; k++) {
+    const url = await next;
+    if (AUD.token !== token) { URL.revokeObjectURL(url); return true; }
+    AUD.urls.push(url);
+    if (k + 1 < chunks.length) { next = fetchChunk(chunks[k + 1]); next.catch(() => {}); }
+    await new Promise((res, rej) => { const a = new Audio(url); AUD.el = a; a.onended = res; a.onerror = () => rej(new Error("play")); a.play().catch(rej); });
+    if (AUD.token !== token) return true;
+  }
+  return true;
+}
+function speak(i) {
+  stopSpeaking();
+  const text = i === -1 ? $("ag-log").querySelector(".msg.a")?.innerText.replace(/🔊.*$/s, "") ?? "" : AG.msgs[i]?.content ?? "";
+  const bn = /[ঀ-৿]/.test(text), parts = speakable(text, bn); if (!parts.length) return;
+  V.speaking = i; renderAgent();
+  const token = ++AUD.token;
+  speakServer(i, parts, token).then(() => { if (AUD.token === token) endSpeak(i); })
+    .catch(() => { if (AUD.token !== token) return; if (TTS) speakDevice(i, parts, bn); else { endSpeak(i); vStatus(T("This browser can't read answers aloud.")); } });
+}
 function stopSpeaking() {
-  if (!TTS) return;
-  const was = V.speaking; V.speaking = null; TTS.cancel();
+  AUD.token++; try { AUD.el?.pause(); } catch { /* */ } AUD.el = null; AUD.urls.splice(0).forEach((u) => URL.revokeObjectURL(u));
+  const was = V.speaking; V.speaking = null; TTS?.cancel();
   if (was != null && !$("v-agent").hidden) renderAgent();
 }
 $("ag-mic").addEventListener("click", listen);
