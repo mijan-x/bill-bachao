@@ -1222,7 +1222,7 @@ function speak(i) {
   V.speaking = i; renderAgent();
   const token = ++AUD.token;
   speakServer(i, parts, token).then(() => { if (AUD.token === token) endSpeak(i); })
-    .catch(() => { if (AUD.token !== token) return; if (TTS) speakDevice(i, parts, bn); else { endSpeak(i); vStatus(T("This browser can't read answers aloud.")); } });
+    .catch((e) => { if (AUD.token !== token) return; console.warn("speak:", e); vStatus(T("The natural voice is not available right now, so the device voice is reading this.") + " (" + String(e?.message || e).slice(0, 60) + ")"); if (TTS) speakDevice(i, parts, bn); else { endSpeak(i); vStatus(T("This browser can't read answers aloud.")); } });
 }
 function stopSpeaking() {
   AUD.token++; try { AUD.el?.pause(); } catch { /* */ } AUD.el = null; AUD.urls.splice(0).forEach((u) => URL.revokeObjectURL(u));

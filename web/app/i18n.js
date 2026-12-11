@@ -389,6 +389,7 @@ const BN = {
   "Voice input stopped. Try again.": "কণ্ঠে প্রশ্ন বন্ধ হয়ে গেছে। আবার চেষ্টা করুন।",
   "This device has no Bangla voice, so Bangla answers may not be read aloud. On Android, install Google Text-to-speech; on Windows, add the Bangla speech pack.": "এই ডিভাইসে বাংলা কণ্ঠ নেই, তাই বাংলা উত্তর পড়ে শোনানো নাও যেতে পারে। অ্যান্ড্রয়েডে Google Text-to-speech, উইন্ডোজে বাংলা স্পিচ প্যাক যোগ করুন।",
   "This browser can't read answers aloud.": "এই ব্রাউজার উত্তর পড়ে শোনাতে পারে না।",
+  "The natural voice is not available right now, so the device voice is reading this.": "স্বাভাবিক কণ্ঠ এখন পাওয়া যাচ্ছে না, তাই ডিভাইসের কণ্ঠ পড়ছে।",
   "Voice goes through your browser's speech service.": "কণ্ঠ আপনার ব্রাউজারের স্পিচ সেবার মাধ্যমে কাজ করে।",
   // go solar: loan, export rules, comparison
   "How you pay": "কীভাবে টাকা দেবেন", "Cash": "নগদ", "Solar loan for half the cost": "অর্ধেক খরচ সোলার ঋণে", "Solar loan for 80% of the cost": "৮০% খরচ সোলার ঋণে", "Solar loan for the full cost": "পুরো খরচ সোলার ঋণে",
