@@ -12,14 +12,16 @@ ClimateSphere AI → Energy Brain · International AI Builders Congress 2026 · 
 ## What the live app does
 | Screen | What it does |
 |---|---|
-| Sign up | Name, username, district (all 64) and upazila, and a password you choose. You start as an anonymous session; the `account` Edge Function upgrades it to a username login. |
+| Sign up | Name, username, district (all 64) and upazila, and a password you choose. No email or phone number. You start as an anonymous session; the `account` Edge Function upgrades it to a username login. |
+| Recovery code | Shown once at sign-up, to copy or save as a file. With it and your username you can set a new password if you forget yours (Forgot password on the log-in page). Each code works once; the Account page makes a new one. |
+| Delete my data | On the Account page: type your username and everything is deleted (login, profile, meters, appliances, readings, recharges, challenge entries, recovery code). |
 | Add a meter | One or more meters: home, business, industry or agriculture; prepaid or postpaid; appliances from a catalog with watts and hours a day. |
 | Dashboard | This month's projected bill and slab position, which appliances use the most, prepaid balance and days left, recharges, a low-balance warning, and the easiest saving. |
 | Weather tips | Today's forecast for your upazila (Open-Meteo, cached 3 hours) turned into tips for your appliances. In dangerous heat (feels like 41°C or more) it never suggests less cooling. |
 | Tonight's challenge | Actions from your own appliances that move use out of 7 to 11 PM, a kWh target and a streak. |
 | Read my meter | Photo of the meter → the reading (kWh, or the prepaid balance), checked and saved. Readings replace the appliance estimate with measured use and warn before you cross into a dearer slab. The photo is not stored. |
 | Go solar | Pick a system size or a share of your units, add a battery, set roof shade and area. It shows cost, monthly benefit, payback, 25-year gain, yearly return and seasonal output, from sourced Bangladesh prices and sun data. |
-| Energy agent | Chat in English, Bangla or Banglish, typed or spoken (no language to pick: speech is transcribed with automatic language detection). It answers from your own meters, readings and weather using the same engine (bill, what-if, saving ideas, solar, challenge) and a knowledge base with named sources. It never states a figure a tool did not give it. Voice uses the browser's speech features: the mic works in Chrome, Edge and Safari; answers can be read aloud (Bangla needs a Bangla voice on the device). |
+| Energy agent | Chat in English, Bangla or Banglish, typed or spoken (no language to pick: speech is transcribed with automatic language detection). It answers from your own meters, readings and weather using the same engine (bill, what-if, saving ideas, solar, challenge) and a knowledge base with named sources. It never states a figure a tool did not give it. The recording stops by itself when you stop speaking and is not saved. Answers can be read aloud (Bangla needs a Bangla voice on the device). |
 | Language and theme | A switch in the top-right corner of every page changes the whole app between বাংলা and English (numbers and dates too) and between light and dark. Both choices are remembered on the device. |
 
 The layout adapts: phones get a bottom tab bar and camera button, narrow windows and tablets a slim side rail, and wider screens the full sidebar with two-column cards.
@@ -40,11 +42,12 @@ More in `docs/screenshots/`. Demo walkthrough: `docs/demo-script.md`. The screen
 |---|---|---|
 | Web app | `web/app/` | Plain HTML, CSS and JavaScript, no build step. Hosted on Vercel (root directory `web/app`). Security headers and a content security policy in `vercel.json`. |
 | Calculation engine | `shared/energy.js` | One file for tariffs, bills, slab warning, prepaid balance, what-if, solar, weather tips and the challenge. Copied to `web/app/energy.js` and `supabase/functions/agent/energy.js`; a test fails if the copies differ. |
-| Database | Supabase (Postgres, Singapore) · `supabase/migrations/20261208_v2_*.sql` | Profiles, meters, appliances, readings, recharges, tariffs, weather cache, solar assumptions, challenges. Row-level security on every table: a user can only reach their own rows. |
-| `account` Edge Function | `supabase/functions/account/` | Checks the username and password rules and creates the login. |
+| Database | Supabase (Postgres, Singapore) · `supabase/migrations/` (v2 to v6) | Profiles, meters, appliances, readings, recharges, tariffs, weather cache, solar assumptions, challenges. Row-level security on every table: a user can only reach their own rows. |
+| `account` Edge Function | `supabase/functions/account/` | Checks the username and password rules and creates the login; makes recovery codes (only a SHA-256 hash is stored, in a table browsers cannot read), resets a password with a code (10 tries a day per network), and deletes an account. |
 | `weather` Edge Function | `supabase/functions/weather/` | Open-Meteo geocoding and forecast, cached per upazila. |
 | `ocr-meter` Edge Function | `supabase/functions/ocr-meter/` | Qwen 3.8 27B (vision, on Cerebras) reads the meter photo (kWh register or prepaid balance) into strict JSON. Daily limits per network address and overall. |
 | `agent` Edge Function | `supabase/functions/agent/` | Qwen 3.8 27B on Cerebras (`qwen-3.8-27b`) with tool calling; Gemini takes over only if Qwen fails. Reads data with the user's own token, so row-level security applies. 60 questions a day per user, 2,000 overall. Chat is not stored. |
+| `transcribe` Edge Function | `supabase/functions/transcribe/` | Gemini 3.5 Transcribe turns speech into text with automatic Bangla or English detection (Gemini Flash-Lite as backup). Signed-in users only, 120 a day per user. The audio is not stored. If it fails, the browser's own speech recognition takes over. |
 | Knowledge base | `knowledge/`, `rag/`, `supabase/functions/embed-chunks/` | 5 documents, 28 chunks, hybrid search (keywords and embeddings) with a small knowledge graph. 15 of 15 test questions find the right chunk in the top 3. |
 
 Keys: the browser only has the Supabase publishable key (`web/app/config.js`), which is safe with row-level security. Model keys and the service role key live in Supabase secrets, never in the repo.
@@ -55,7 +58,8 @@ Keys: the browser only has the Supabase publishable key (`web/app/config.js`), w
 | Home tariff (BERC, June 2026: lifeline, six slabs, 5% VAT) | Real, unit-tested |
 | Business, industry and agriculture tariffs | **Placeholders**, marked unverified in the app and by the agent; to be replaced with sourced BERC rates |
 | Solar: sun hours (about 4.5 kWh/m² a day) | Sourced |
-| Solar: cost per kW (Tk 70,000) | **Unverified estimate** for small home systems; the app says so. The Tk 10.50 per unit buy-back for battery-backed systems is mentioned but not counted. |
+| Solar: system, battery and hybrid inverter prices | From Dec 2026 shop prices (Star Tech, BDStall, BME): Tk 25,000 + Tk 48,000 per kW; LiFePO4 Tk 20,000 per kWh, lead-acid Tk 10,000 per kWh; Tk 10,000 per kW extra for a hybrid inverter with a battery on net metering. Shop prices, not installer quotes. Sources listed in the app and in `supabase/migrations/20261209_v4_solar_battery_prices.sql`. |
+| Solar: export rate | Tk 10.50 per unit until Feb 2030 (Power Division, Sep 2026), then the bulk rate Tk 7.04, which is **not verified** after the June 2026 tariff rise |
 | Evening peak 7 to 11 PM | From IEEFA, in the knowledge base |
 | Weather | Real (Open-Meteo forecast) |
 | Meter reading from a photo | Real. Tested on 2 photos of real meters and 1 DPDC bill; more meters, lighting and angles to test. |
@@ -64,7 +68,7 @@ Keys: the browser only has the Supabase publishable key (`web/app/config.js`), w
 
 ## Run it
 ```bash
-node --test tests/logic.test.js tests/energy.test.js     # 45 JavaScript tests (engine, tariff, safety rules, copies equal)
+node --test tests/logic.test.js tests/energy.test.js     # 58 JavaScript tests (engine, tariff, safety rules, copies equal)
 python -m venv .venv && source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r api/requirements.txt -r mcp/requirements.txt pytest
 pytest -q                                                # 18 Python tests (first prototype's API and MCP server)
@@ -97,4 +101,4 @@ Kept in the repo; not used by the live app.
 | Provat Das | [@Provat84](https://github.com/Provat84) |
 
 ## AI tooling disclosure
-Code drafted with an AI assistant (Claude) and reviewed and tested by the team. Rules files: `.cursor/rules`. The one-line chunk contexts in `rag/context_lines.json` and the knowledge graph were drafted with Claude and checked by the team. In the app, the energy agent uses Cerebras (`gpt-oss-120b`) with Gemini as a backup, and meter reading uses Gemini vision.
+Code drafted with an AI assistant (Claude) and reviewed and tested by the team. Rules files: `.cursor/rules`. The one-line chunk contexts in `rag/context_lines.json` and the knowledge graph were drafted with Claude and checked by the team. In the app, Qwen 3.8 27B on Cerebras answers the agent and the coach and reads meter photos, with Gemini as a backup; Gemini 3.5 Transcribe turns speech into text.
