@@ -11,8 +11,8 @@
   const VAT = 0.05;
 
   const TARIFFS = {
-    home: { kind: "slab", verified: true, vat: VAT, lifeline: { max: 50, rate: 5.32 }, demandRate: 42,
-      slabs: [[75, 6.18], [200, 8.5], [300, 9.1], [400, 9.62], [600, 15.01], [Infinity, 17.35]] },
+    home: { kind: "slab", verified: true, vat: VAT, lifeline: { max: 50, rate: 4.63 }, demandRate: 42,
+      slabs: [[75, 5.26], [200, 8.5], [300, 9.1], [400, 9.62], [600, 15.01], [Infinity, 17.35]] },
     // rate: flat rate for a meter without time-of-use; with peak units, the rest are billed at offPeakRate.
     business: { kind: "flat", verified: true, vat: VAT, rate: 15.36, peakRate: 18.43, offPeakRate: 13.82, demandRate: 90 },
     industry: { kind: "flat", verified: false, vat: VAT, rate: 9.5, peakRate: 12.0, demandRate: 120 },

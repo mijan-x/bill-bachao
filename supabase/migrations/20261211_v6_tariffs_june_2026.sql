@@ -1,5 +1,5 @@
 -- June 2026 tariffs: BERC order effective 1 June 2026 (bdnews24 and Ittefaq, 3 June 2026; Bonik Barta, 4 June 2026).
--- Home: lifeline Tk 5.32 and first 75 units Tk 6.18 (the earlier seed had the pre-June 4.63 and 5.26).
+-- Home: lifeline and first 75 units (SUPERSEDED: these two rates were withdrawn on 4 June 2026; see v8, which restores Tk 4.63 and Tk 5.26).
 -- Business (LT commercial and office): Tk 15.36 flat; with time-of-use, Tk 18.43 peak and Tk 13.82 off-peak.
 -- Agriculture (LT irrigation): Tk 6.04.
 -- Demand charges, Tk per kW of sanctioned load, unchanged in June 2026 (ebill.info.bd tariff list): home 42, irrigation 42, commercial 90.

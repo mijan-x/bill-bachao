@@ -7,11 +7,11 @@ Verify against a real bill before relying on it; keep rates in the
 from dataclasses import dataclass
 
 LIFELINE_MAX_UNITS = 50
-LIFELINE_RATE = 5.32  # Tk/kWh, applies to ALL units when monthly use <= 50
+LIFELINE_RATE = 4.63  # Tk/kWh, applies to ALL units when monthly use <= 50
 
 # (upper unit of block, Tk per kWh). Progressive: each block is charged at its own rate.
 SLABS = [
-    (75, 6.18),
+    (75, 5.26),
     (200, 8.50),
     (300, 9.10),
     (400, 9.62),

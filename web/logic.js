@@ -1,7 +1,7 @@
 // Bill Bachao core logic (mirrors api/tariff.py and api/twin.py; same unit tests)
 (function (root) {
-  const LIFELINE_MAX = 50, LIFELINE_RATE = 5.32, VAT = 0.05;
-  const SLABS = [[75, 6.18], [200, 8.50], [300, 9.10], [400, 9.62], [600, 15.01], [Infinity, 17.35]];
+  const LIFELINE_MAX = 50, LIFELINE_RATE = 4.63, VAT = 0.05;
+  const SLABS = [[75, 5.26], [200, 8.50], [300, 9.10], [400, 9.62], [600, 15.01], [Infinity, 17.35]];
   const r2 = x => Math.round(x * 100) / 100;
 
   function tariff(units, kw = 0, demandRate = 0) {

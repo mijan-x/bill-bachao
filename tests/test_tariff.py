@@ -5,15 +5,15 @@ from tariff import tariff_calc, marginal_rate
 
 def test_lifeline_all_units_at_lifeline_rate():
     b = tariff_calc(50)
-    assert b.energy_tk == round(50 * 5.32, 2)
+    assert b.energy_tk == round(50 * 4.63, 2)
 
 
 def test_51_units_leaves_lifeline():
-    assert tariff_calc(51).energy_tk == round(51 * 6.18, 2)
+    assert tariff_calc(51).energy_tk == round(51 * 5.26, 2)
 
 
 def test_progressive_blocks_350_units():
-    expected = 75 * 6.18 + 125 * 8.50 + 100 * 9.10 + 50 * 9.62
+    expected = 75 * 5.26 + 125 * 8.50 + 100 * 9.10 + 50 * 9.62
     assert tariff_calc(350).energy_tk == round(expected, 2)
 
 

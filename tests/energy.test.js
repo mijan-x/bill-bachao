@@ -35,8 +35,8 @@ test("business with time-of-use: peak units at the peak rate, the rest off-peak"
   assert.equal(b.total, r2((energy + 270) * 1.05));
 });
 test("June 2026 rates: home lifeline and first block, irrigation, demand charges", () => {
-  assert.equal(E.bill("home", 50).energy, r2(50 * 5.32));
-  assert.equal(E.bill("home", 75).energy, r2(75 * 6.18));
+  assert.equal(E.bill("home", 50).energy, r2(50 * 4.63));
+  assert.equal(E.bill("home", 75).energy, r2(75 * 5.26));
   assert.equal(E.bill("agriculture", 300, { kw: 5 }).total, r2((300 * 6.04 + 5 * 42) * 1.05));
   assert.equal(E.bill("home", 10, { kw: 1 }).demand, 42);
 });
@@ -104,7 +104,7 @@ test("solar plan: sized in half-kW steps, coverage capped by daytime use", () =>
 test("tariffsFromRows: DB rows rebuild the same home bill, latest row wins", () => {
   const rows = [
     { category: "home", kind: "slab", verified: true, effective_from: "2026-06-01",
-      data: { vat: 0.05, lifeline: { max: 50, rate: 5.32 }, demandRate: 42, slabs: [[75, 6.18], [200, 8.5], [300, 9.1], [400, 9.62], [600, 15.01], [null, 17.35]] } },
+      data: { vat: 0.05, lifeline: { max: 50, rate: 4.63 }, demandRate: 42, slabs: [[75, 5.26], [200, 8.5], [300, 9.1], [400, 9.62], [600, 15.01], [null, 17.35]] } },
     { category: "business", kind: "flat", verified: false, effective_from: "2025-01-01", data: { vat: 0.05, rate: 1, peakRate: 1, demandRate: 0 } },
     { category: "business", kind: "flat", verified: false, effective_from: "2026-06-01", data: { vat: 0.05, rate: 15.36, peakRate: 18.43, offPeakRate: 13.82, demandRate: 90 } },
   ];
