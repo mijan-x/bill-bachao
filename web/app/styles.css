@@ -126,6 +126,7 @@ body:has(#app:not([hidden])){display:block}
   .auth-cols .lead{max-width:480px}
   .auth-cols form{grid-column:2;grid-row:1}
   .auth-cols .link{grid-column:2;grid-row:2}
+  .auth-cols #go-demo{grid-row:3}
   #v-login{width:100%;max-width:440px;margin:0 auto}
 }
 @media (min-width:1000px){
