@@ -9,6 +9,7 @@ const r2 = x => Math.round(x * 100) / 100;
 
 test("home bill matches the existing browser logic for many unit values", () => {
   for (const u of [0, 30, 50, 51, 75, 120, 200, 238, 350, 400, 401, 600, 750]) {
+    // no sanctioned load given, so no demand charge on either side
     const a = E.bill("home", u), b = BB.tariff(u);
     assert.equal(a.energy, b.energy, "energy @" + u);
     assert.equal(a.total, b.total, "total @" + u);
@@ -16,16 +17,28 @@ test("home bill matches the existing browser logic for many unit values", () => 
   }
 });
 test("home bill with demand charge adds VAT on energy plus demand", () => {
-  const t = E.bill("home", 100, { kw: 2 }, Object.assign({}, E.TARIFFS, { home: Object.assign({}, E.TARIFFS.home, { demandRate: 42 }) }));
+  const t = E.bill("home", 100, { kw: 2 });
   assert.equal(t.demand, 84);
   assert.equal(t.vat, r2((t.energy + 84) * 0.05));
 });
-test("flat tariff: peak units cost the peak rate", () => {
+test("business without time-of-use: every unit at the flat rate", () => {
+  const b = E.bill("business", 420, { kw: 3 });
+  assert.equal(b.energy, r2(420 * 15.36));
+  assert.equal(b.demand, 270);
+  assert.equal(b.total, r2((420 * 15.36 + 270) * 1.05));
+});
+test("business with time-of-use: peak units at the peak rate, the rest off-peak", () => {
   const b = E.bill("business", 420, { peakUnits: 100, kw: 3 });
-  const energy = 320 * 10.5 + 100 * 13;
+  const energy = 320 * 13.82 + 100 * 18.43;
   assert.equal(b.energy, r2(energy));
-  assert.equal(b.demand, 300);
-  assert.equal(b.total, r2((energy + 300) * 1.05));
+  assert.equal(b.demand, 270);
+  assert.equal(b.total, r2((energy + 270) * 1.05));
+});
+test("June 2026 rates: home lifeline and first block, irrigation, demand charges", () => {
+  assert.equal(E.bill("home", 50).energy, r2(50 * 5.32));
+  assert.equal(E.bill("home", 75).energy, r2(75 * 6.18));
+  assert.equal(E.bill("agriculture", 300, { kw: 5 }).total, r2((300 * 6.04 + 5 * 42) * 1.05));
+  assert.equal(E.bill("home", 10, { kw: 1 }).demand, 42);
 });
 test("peak units cannot exceed total units", () => {
   assert.equal(E.bill("business", 10, { peakUnits: 50 }).peakUnits, 10);
@@ -33,7 +46,9 @@ test("peak units cannot exceed total units", () => {
 test("unknown category throws; unverified flag is exposed", () => {
   assert.throws(() => E.bill("nope", 10));
   assert.equal(E.bill("home", 10).verified, true);
-  assert.equal(E.bill("business", 10).verified, false);
+  assert.equal(E.bill("business", 10).verified, true);
+  assert.equal(E.bill("agriculture", 10).verified, true);
+  assert.equal(E.bill("industry", 10).verified, false);
 });
 test("appliance daily kWh with quantity and duty cycle", () => {
   assert.equal(E.dailyKwh({ watts: 70, qty: 3, hours: 8 }), 1.68);
@@ -89,13 +104,14 @@ test("solar plan: sized in half-kW steps, coverage capped by daytime use", () =>
 test("tariffsFromRows: DB rows rebuild the same home bill, latest row wins", () => {
   const rows = [
     { category: "home", kind: "slab", verified: true, effective_from: "2026-06-01",
-      data: { vat: 0.05, lifeline: { max: 50, rate: 4.63 }, demandRate: 0, slabs: [[75, 5.26], [200, 8.5], [300, 9.1], [400, 9.62], [600, 15.01], [null, 17.35]] } },
+      data: { vat: 0.05, lifeline: { max: 50, rate: 5.32 }, demandRate: 42, slabs: [[75, 6.18], [200, 8.5], [300, 9.1], [400, 9.62], [600, 15.01], [null, 17.35]] } },
     { category: "business", kind: "flat", verified: false, effective_from: "2025-01-01", data: { vat: 0.05, rate: 1, peakRate: 1, demandRate: 0 } },
-    { category: "business", kind: "flat", verified: false, effective_from: "2026-06-01", data: { vat: 0.05, rate: 10.5, peakRate: 13, demandRate: 100 } },
+    { category: "business", kind: "flat", verified: false, effective_from: "2026-06-01", data: { vat: 0.05, rate: 15.36, peakRate: 18.43, offPeakRate: 13.82, demandRate: 90 } },
   ];
   const t = E.tariffsFromRows(rows);
   for (const u of [40, 238, 750]) assert.equal(E.bill("home", u, {}, t).total, E.bill("home", u).total);
-  assert.equal(t.business.rate, 10.5);
+  assert.equal(t.business.rate, 15.36);
+  assert.equal(E.bill("business", 420, { peakUnits: 100 }, t).energy, E.bill("business", 420, { peakUnits: 100 }).energy);
 });
 test("web/app/energy.js is an exact copy of shared/energy.js (Vercel serves only web/app)", () => {
   const fs = require("node:fs");
@@ -327,4 +343,54 @@ test("kwForShare: a small home can pick any share, not only whole 0.5 kW jumps (
   }
   assert.ok(new Set(got).size >= 15, "different targets give different sizes");
   assert.equal(E.solarLimits(SA, { roofM2: 10 }).maxKw * 20 % 1, 0);
+});
+
+// ---------- export rules (Sep 2026 notice), solar loan, setup comparison ----------
+const SAR = { ...SAT, exportShare: 0.9, incentiveNeedsBattery: true, exportAfter: 8.39, loan: { rate: 0.06, years: 10, graceYears: 1 } };
+test("Tk 10.50 counts only with a battery by default; the user can say their power company confirmed it without one", () => {
+  const none = E.solarDesign({ ...SB, kw: 5 }, SAR);
+  assert.deepEqual(none.incentive, { applies: false, reason: "battery" });
+  assert.ok(Math.abs(none.year1.exportTk - none.year1.exportKwh * 8.39 * 0.9) < 1, "bulk rate, 90% paid");
+  const ok = E.solarDesign({ ...SB, kw: 5, incentiveWithoutBattery: true }, SAR);
+  assert.equal(ok.incentive.applies, true);
+  assert.ok(Math.abs(ok.year1.exportTk - ok.year1.exportKwh * 10.5 * 0.9) < 1, "Tk 10.50, 90% paid");
+  const bat = E.solarDesign({ ...SB, kw: 5, batteryKwh: 5.12 }, SAR);
+  assert.equal(bat.incentive.applies, true);
+  assert.equal(E.solarDesign({ ...SB, kw: 5, batteryKwh: 5.12, exportEligible: false }, SAR).incentive.reason, "deadline");
+  assert.equal(E.solarDesign({ ...SB, kw: 5, netMetering: false }, SAR).incentive.reason, "selfuse");
+});
+test("solar loan: one year interest only, then equal instalments; the cash flow starts from your own money", () => {
+  const L = E.loanPlan(200000, { rate: 0.06, years: 10, graceYears: 1 });
+  assert.equal(L.graceMonthly, 1000);
+  assert.ok(Math.abs(L.monthly - 2401) <= 1, String(L.monthly)); // 2 lakh over 9 years at 6% (0.5% a month, 108 months)
+  assert.equal(L.byYear.length, 10);
+  assert.ok(Math.abs(L.totalInterest - (1000 * 12 + L.byYear.slice(1).reduce((s, v) => s + v, 0) - 200000)) <= 1);
+  const cash = E.solarDesign({ ...SB, kw: 4 }, SAR), loan = E.solarDesign({ ...SB, kw: 4, loanShare: 0.8 }, SAR);
+  assert.equal(loan.loan.amount, Math.round(cash.capex.total * 0.8));
+  assert.equal(loan.loan.own, cash.capex.total - loan.loan.amount);
+  assert.equal(loan.cashflow[0].loan, Math.round(loan.loan.graceMonthly * 12));
+  assert.equal(loan.cashflow[10].loan, 0, "repaid after 10 years");
+  assert.ok(Math.abs(cash.netGain - loan.netGain - loan.loan.totalInterest) <= 30, "a loan costs exactly its interest over the years");
+  assert.ok(loan.lcoe > cash.lcoe, "interest raises the cost per unit");
+  assert.equal(E.loanPlan(0, SAR.loan).amount, 0);
+});
+test("solarCompare: four setups of the same panels; the best is the one with the most money left", () => {
+  const c = E.solarCompare({ ...SB, kw: 3 }, SAR);
+  assert.deepEqual(c.options.map(o => o.id), ["nem", "nem_battery", "self", "self_battery"]);
+  const top = Math.max(...c.options.map(o => o.netGain));
+  assert.equal(c.options.find(o => o.id === c.best).netGain, top);
+  assert.equal(c.options.find(o => o.id === "nem_battery").incentive, true);
+  assert.equal(c.options.find(o => o.id === "nem").incentive, false);
+});
+test("solarAssumptionsFromRow reads the database row; rows without the newer columns get the defaults", () => {
+  const row = { sun_hours: "4.5", performance_ratio: "0.75", fixed_cost: 25000, cost_per_kw: 48000, battery_cost_per_kwh: 20000, battery_life_years: 10, battery_roundtrip: "0.90",
+    battery_usable: "0.90", inverter_cost_per_kw: 12000, inverter_life_years: 12, degradation_first: "0.010", degradation_per_year: "0.005", om_pct: "0.010", export_incentive: "10.50",
+    incentive_until: "2030-02-28", export_after: "8.39", panel_watts: 620, panel_area_m2: "2.70", roof_m2_per_kw: "7.0", grid_co2_kg: "0.591", analysis_years: 25,
+    season_kwh_per_kw_day: SA.seasonKwhPerKwDay, hybrid_premium_per_kw: 10000, battery_types: { lfp: { cost_per_kwh: 20000, life_years: 10, usable: 0.9, roundtrip: 0.9 } } };
+  const a = E.solarAssumptionsFromRow(row, Date.parse("2027-02-28"));
+  assert.equal(a.exportShare, 0.9); assert.equal(a.incentiveNeedsBattery, true); assert.deepEqual(a.loan, { rate: 0.06, years: 10, graceYears: 1 });
+  assert.equal(a.exportAfter, 8.39); assert.equal(a.costPerKw, 48000); assert.equal(a.batteryTypes.lfp.costPerKwh, 20000);
+  assert.ok(Math.abs(a.incentiveYears - 3) < 0.01);
+  const b = E.solarAssumptionsFromRow({ ...row, export_share: "1", incentive_needs_battery: false, loan: { rate: 0.05, years: 8, grace_years: 0 } });
+  assert.equal(b.exportShare, 1); assert.equal(b.incentiveNeedsBattery, false); assert.deepEqual(b.loan, { rate: 0.05, years: 8, graceYears: 0 });
 });

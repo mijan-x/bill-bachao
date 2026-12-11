@@ -16,7 +16,7 @@ def _call(name, args):
 def test_mcp_tariff_tool():
     tools, out = _call("tariff_calc_tool", {"units": 412})
     assert tools == {"tariff_calc_tool", "estimate_peak_saving"}
-    assert out["total_tk"] == 3684.58
+    assert out["total_tk"] == 3757.03
 
 
 def test_mcp_peak_saving_tool():

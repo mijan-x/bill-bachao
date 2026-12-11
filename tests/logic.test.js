@@ -8,16 +8,16 @@ require(path.join(__dirname, "..", "web", "logic.js"));
 const BB = globalThis.BB;
 const r2 = (x) => Math.round(x * 100) / 100;
 
-test("lifeline: all units at Tk 4.63 when total <= 50", () => {
-  assert.equal(BB.tariff(50).energy, r2(50 * 4.63));
+test("lifeline: all units at Tk 5.32 when total <= 50", () => {
+  assert.equal(BB.tariff(50).energy, r2(50 * 5.32));
 });
 
 test("51 units leaves lifeline", () => {
-  assert.equal(BB.tariff(51).energy, r2(51 * 5.26));
+  assert.equal(BB.tariff(51).energy, r2(51 * 6.18));
 });
 
 test("progressive blocks at 350 units", () => {
-  assert.equal(BB.tariff(350).energy, r2(75 * 5.26 + 125 * 8.5 + 100 * 9.1 + 50 * 9.62));
+  assert.equal(BB.tariff(350).energy, r2(75 * 6.18 + 125 * 8.5 + 100 * 9.1 + 50 * 9.62));
 });
 
 test("crossing 400 costs Tk 15.01 per extra unit", () => {
@@ -36,8 +36,8 @@ test("units to next slab", () => {
   assert.equal(BB.tariff(370).toNext, 30);
 });
 
-test("Python and JS agree: 412 units -> Tk 3,684.58", () => {
-  assert.equal(BB.tariff(412).total, 3684.58);
+test("Python and JS agree: 412 units -> Tk 3,757.03", () => {
+  assert.equal(BB.tariff(412).total, 3757.03);
 });
 
 test("nameplate kWh per day", () => {

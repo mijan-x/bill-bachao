@@ -1,6 +1,6 @@
 # Bill Bachao — বিল বাঁচাও
 
-**Live app:** https://bill-bachao-navy.vercel.app (sign up with a username and password; no phone number or email needed)
+**Live app:** https://bill-bachao-navy.vercel.app (sign up with a username and password, no phone number or email needed, or tap **Open a demo household** to look around a filled-in home without an account)
 **First prototype (Nov 2026):** https://mijan-x.github.io/bill-bachao/ (simulated demo household)
 
 Bill Bachao helps electricity users in Bangladesh see their bill coming, cut it, and move use out of the 7 to 11 PM grid peak.
@@ -20,8 +20,8 @@ ClimateSphere AI → Energy Brain · International AI Builders Congress 2026 · 
 | Weather tips | Today's forecast for your upazila (Open-Meteo, cached 3 hours) turned into tips for your appliances. In dangerous heat (feels like 41°C or more) it never suggests less cooling. |
 | Tonight's challenge | Actions from your own appliances that move use out of 7 to 11 PM, a kWh target and a streak. |
 | Read my meter | Photo of the meter → the reading (kWh, or the prepaid balance), checked and saved. Readings replace the appliance estimate with measured use and warn before you cross into a dearer slab. The photo is not stored. |
-| Go solar | Pick a system size or a share of your units, add a battery, set roof shade and area. It shows cost, monthly benefit, payback, 25-year gain, yearly return and seasonal output, from sourced Bangladesh prices and sun data. |
-| Energy agent | Chat in English, Bangla or Banglish, typed or spoken (no language to pick: speech is transcribed with automatic language detection). It answers from your own meters, readings and weather using the same engine (bill, what-if, saving ideas, solar, challenge) and a knowledge base with named sources. It never states a figure a tool did not give it. The recording stops by itself when you stop speaking and is not saved. Answers can be read aloud (Bangla needs a Bangla voice on the device). |
+| Go solar | Pick a system size or a share of your units, add a battery, set roof shade and area, and pay in cash or with a solar loan. It shows cost, monthly benefit, payback, 25-year gain, yearly return and seasonal output, from sourced Bangladesh prices and sun data, and compares net metering and self-use, with and without a battery, to mark the setup that pays best. |
+| Energy agent | Chat in English, Bangla or Banglish, typed or spoken (no language to pick: speech is transcribed with automatic language detection). It answers from your own meters, readings and weather using the same engine (bill, what-if, saving ideas, solar, challenge) and a knowledge base with named sources. It never states a figure a tool did not give it. Voice uses the browser's speech features: the mic works in Chrome, Edge and Safari; answers can be read aloud (Bangla needs a Bangla voice on the device). |
 | Language and theme | A switch in the top-right corner of every page changes the whole app between বাংলা and English (numbers and dates too) and between light and dark. Both choices are remembered on the device. |
 
 The layout adapts: phones get a bottom tab bar and camera button, narrow windows and tablets a slim side rail, and wider screens the full sidebar with two-column cards.
@@ -56,10 +56,13 @@ Keys: the browser only has the Supabase publishable key (`web/app/config.js`), w
 | Part | Status |
 |---|---|
 | Home tariff (BERC, June 2026: lifeline, six slabs, 5% VAT) | Real, unit-tested |
-| Business, industry and agriculture tariffs | **Placeholders**, marked unverified in the app and by the agent; to be replaced with sourced BERC rates |
+| Business and agriculture tariffs (BERC, June 2026: commercial Tk 15.36 flat, or Tk 18.43 peak and Tk 13.82 off-peak; irrigation Tk 6.04) | Real, unit-tested |
+| Demand charges (Tk 42 per kW for homes and farms, Tk 90 for shops; unchanged in June 2026) | From a published tariff list; check against a real bill |
+| Industry tariff | **Placeholder**, marked unverified in the app and by the agent; published sources disagree on the small-industry rate |
 | Solar: sun hours (about 4.5 kWh/m² a day) | Sourced |
-| Solar: system, battery and hybrid inverter prices | From Dec 2026 shop prices (Star Tech, BDStall, BME): Tk 25,000 + Tk 48,000 per kW; LiFePO4 Tk 20,000 per kWh, lead-acid Tk 10,000 per kWh; Tk 10,000 per kW extra for a hybrid inverter with a battery on net metering. Shop prices, not installer quotes. Sources listed in the app and in `supabase/migrations/20261209_v4_solar_battery_prices.sql`. |
-| Solar: export rate | Tk 10.50 per unit until Feb 2030 (Power Division, Sep 2026), then the bulk rate Tk 7.04, which is **not verified** after the June 2026 tariff rise |
+| Solar: system cost (Tk 25,000 fixed + Tk 48,000 per kW, so about Tk 2.65 lakh for 5 kW; LiFePO4 battery Tk 20,000 per kWh) | Shop prices from Dec 2026, not installer quotes; the app says so |
+| Solar: Tk 10.50 export price (installed by 28 Feb 2027, paid to 28 Feb 2030) | Sourced. Counted only with a battery, as news reports describe the scheme, unless the user ticks that their distribution company confirmed otherwise. 10% of each payout is kept by the distribution company. After the scheme, leftover units are counted at the bulk rate (Tk 8.39 from June 2026), an assumption |
+| Solar loan (up to 6% a year, 10 years, 1 year grace) | Sourced from the government's Tk 1,500 crore solar loan fund (Sep 2026); the grace year is assumed to pay interest only |
 | Evening peak 7 to 11 PM | From IEEFA, in the knowledge base |
 | Weather | Real (Open-Meteo forecast) |
 | Meter reading from a photo | Real. Tested on 2 photos of real meters and 1 DPDC bill; more meters, lighting and angles to test. |
@@ -68,7 +71,7 @@ Keys: the browser only has the Supabase publishable key (`web/app/config.js`), w
 
 ## Run it
 ```bash
-node --test tests/logic.test.js tests/energy.test.js     # 58 JavaScript tests (engine, tariff, safety rules, copies equal)
+node --test tests/logic.test.js tests/energy.test.js     # 64 JavaScript tests (engine, tariff, safety rules, copies equal)
 python -m venv .venv && source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r api/requirements.txt -r mcp/requirements.txt pytest
 pytest -q                                                # 18 Python tests (first prototype's API and MCP server)
@@ -101,4 +104,4 @@ Kept in the repo; not used by the live app.
 | Provat Das | [@Provat84](https://github.com/Provat84) |
 
 ## AI tooling disclosure
-Code drafted with an AI assistant (Claude) and reviewed and tested by the team. Rules files: `.cursor/rules`. The one-line chunk contexts in `rag/context_lines.json` and the knowledge graph were drafted with Claude and checked by the team. In the app, Qwen 3.8 27B on Cerebras answers the agent and the coach and reads meter photos, with Gemini as a backup; Gemini 3.5 Transcribe turns speech into text.
+Code drafted with an AI assistant (Claude) and reviewed and tested by the team. Rules files: `.cursor/rules`. The one-line chunk contexts in `rag/context_lines.json` and the knowledge graph were drafted with Claude and checked by the team. In the app, the energy agent and meter reading use Qwen 3.8 27B on Cerebras, with Gemini as a backup for both; spoken questions are transcribed with Gemini 3.5 Transcribe; the first prototype's coach writes its answers with Gemini.

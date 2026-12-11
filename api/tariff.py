@@ -1,17 +1,17 @@
 """Bangladesh residential (LT-A) electricity tariff calculator.
 
-Rates: BERC order effective from the June 2026 billing cycle.
+Rates: BERC order effective 1 June 2026 (bdnews24 and Ittefaq, 3 June 2026).
 Verify against a real bill before relying on it; keep rates in the
 `tariff_slabs` table in production and load them from there.
 """
 from dataclasses import dataclass
 
 LIFELINE_MAX_UNITS = 50
-LIFELINE_RATE = 4.63  # Tk/kWh, applies to ALL units when monthly use <= 50
+LIFELINE_RATE = 5.32  # Tk/kWh, applies to ALL units when monthly use <= 50
 
 # (upper unit of block, Tk per kWh). Progressive: each block is charged at its own rate.
 SLABS = [
-    (75, 5.26),
+    (75, 6.18),
     (200, 8.50),
     (300, 9.10),
     (400, 9.62),
