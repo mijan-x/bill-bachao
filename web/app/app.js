@@ -1180,6 +1180,8 @@ function speakable(text, bn) {
 // Answers are read by the `speak` function (Gemini text-to-speech: a natural Bangla or English voice). If it is not
 // available, the device's own voice (speechSynthesis) reads them instead.
 const AUD = { el: null, urls: [], token: 0 };
+// The `speak` function is deployed but switched off here: the speech key's free quota ran out. Set true once billing is on.
+const SERVER_VOICE = false;
 function speakDevice(i, parts, bn) {
   if (!TTS) return endSpeak(i);
   const voice = pickVoice(bn ? "bn" : "en");
@@ -1221,6 +1223,7 @@ function speak(i) {
   const bn = /[ঀ-৿]/.test(text), parts = speakable(text, bn); if (!parts.length) return;
   V.speaking = i; renderAgent();
   const token = ++AUD.token;
+  if (!SERVER_VOICE) return speakDevice(i, parts, bn);
   speakServer(i, parts, token).then(() => { if (AUD.token === token) endSpeak(i); })
     .catch((e) => { if (AUD.token !== token) return; console.warn("speak:", e); vStatus(T("The natural voice is not available right now, so the device voice is reading this.") + " (" + String(e?.message || e).slice(0, 60) + ")"); if (TTS) speakDevice(i, parts, bn); else { endSpeak(i); vStatus(T("This browser can't read answers aloud.")); } });
 }
