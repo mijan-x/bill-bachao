@@ -257,22 +257,27 @@
 
   // Largest size the roof, the sanctioned load (Net Metering Guideline 2025: up to 100%) and the model allow.
   // capKw: the ceiling when nothing else limits it (30 kW by default; the app uses 10 kW for homes).
+  // Sizes move in 0.05 kW (50 W) steps from 0.2 kW, so any share of the units can be picked, not just whole 0.5 kW jumps.
+  const KW_STEP = 0.05, KW_MIN = 0.2;
+  const kwFloor = (x) => Math.floor(x / KW_STEP + 1e-9) * KW_STEP;
+  const kwR = (x) => Math.round(x * 100) / 100;
   function solarLimits(a, { roofM2, sanctionedKw, capKw = 30 } = {}) {
     let max = capKw, by = null;
-    if (roofM2 > 0) { const r = Math.floor((roofM2 / a.roofM2PerKw) * 2) / 2; if (r < max) { max = r; by = "roof"; } }
-    if (sanctionedKw > 0 && Math.floor(sanctionedKw * 2) / 2 < max) { max = Math.floor(sanctionedKw * 2) / 2; by = "sanctioned"; }
-    return { maxKw: Math.max(0.5, max), limitedBy: by };
+    if (roofM2 > 0) { const r = kwR(kwFloor(roofM2 / a.roofM2PerKw)); if (r < max) { max = r; by = "roof"; } }
+    if (sanctionedKw > 0 && kwR(kwFloor(sanctionedKw)) < max) { max = kwR(kwFloor(sanctionedKw)); by = "sanctioned"; }
+    return { maxKw: Math.max(KW_MIN, max), limitedBy: by };
   }
-  // Smallest size (0.5 kW steps) whose share of the home's own units reaches targetPct; if it never does,
-  // the smallest size at which the share stops growing.
+  // Smallest size (0.05 kW steps) whose share of the home's own units reaches targetPct; if it never does
+  // (self-use without a battery stops at the daytime share), the smallest size that gives the highest share.
+  // The share never falls as the size grows, so a binary search over the steps finds it in about 10 runs.
   function kwForShare(targetPct, base, a, table = TARIFFS, maxKw = 30) {
-    let best = 0.5, bestShare = -1;
-    for (let kw = 0.5; kw <= maxKw + 1e-9; kw += 0.5) {
-      const d = solarDesign({ ...base, kw }, a, table);
-      if (d.coveragePct >= targetPct) return { kw, reachable: true, maxShare: d.coveragePct };
-      if (d.coveragePct > bestShare) { bestShare = d.coveragePct; best = kw; } else break;
-    }
-    return { kw: best, reachable: false, maxShare: bestShare };
+    const n = Math.max(0, Math.floor((maxKw - KW_MIN) / KW_STEP + 1e-9));
+    const kwAt = (i) => kwR(KW_MIN + i * KW_STEP);
+    const share = (i) => solarDesign({ ...base, kw: kwAt(i) }, a, table).coveragePct;
+    const first = (goal) => { let lo = 0, hi = n; while (lo < hi) { const mid = (lo + hi) >> 1; if (share(mid) >= goal) hi = mid; else lo = mid + 1; } return lo; };
+    const top = share(n);
+    if (top >= targetPct) { const i = first(targetPct); return { kw: kwAt(i), reachable: true, maxShare: top }; }
+    return { kw: kwAt(first(top)), reachable: false, maxShare: top };
   }
 
   // ---------- meter readings (times are epoch ms; months use the runtime's local calendar) ----------
@@ -410,6 +415,6 @@
   }
 
   root.Energy = { TARIFFS, tariffsFromRows, daytimeShare, weatherTips, challengeActions, challengeTarget, streak, usageFromReadings, monthFromReadings, prepaidStatus, bill, marginalRate, dailyKwh, totalDailyKwh, monthlyKwh, shares, slabGuard,
-    costPerKwh, prepaidDaysLeft, recharge, lowBalance, whatIf, solarPlan, solarDesign, solarLimits, kwForShare, seasonFactors, batterySpec, essentialLoadKw, backupHours };
+    costPerKwh, prepaidDaysLeft, recharge, lowBalance, whatIf, solarPlan, solarDesign, solarLimits, kwForShare, KW_STEP, KW_MIN, seasonFactors, batterySpec, essentialLoadKw, backupHours };
   if (typeof module !== "undefined" && module.exports) module.exports = root.Energy;
 })(typeof window !== "undefined" ? window : globalThis);
