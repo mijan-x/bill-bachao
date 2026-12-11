@@ -314,3 +314,17 @@ test("backup hours count only light loads (fans, lights, fridge, router, TV), ne
   assert.equal(E.backupHours(4.608, 0.43), 9.6);
   assert.equal(E.backupHours(0, 0.43), 0);
 });
+
+test("kwForShare: a small home can pick any share, not only whole 0.5 kW jumps (sizes move in 0.05 kW steps)", () => {
+  const small = { ...SB, monthKwh: 138, netMetering: true };
+  const got = [];
+  for (let t = 10; t <= 100; t += 5) {
+    const r = E.kwForShare(t, small, SA);
+    const d = E.solarDesign({ ...small, kw: r.kw }, SA);
+    assert.ok(r.reachable && d.coveragePct >= t && d.coveragePct <= t + 5, `target ${t}%: got ${d.coveragePct}% at ${r.kw} kW`);
+    assert.ok(Math.abs(r.kw * 20 - Math.round(r.kw * 20)) < 1e-9, "size is a 0.05 kW step");
+    got.push(d.coveragePct);
+  }
+  assert.ok(new Set(got).size >= 15, "different targets give different sizes");
+  assert.equal(E.solarLimits(SA, { roofM2: 10 }).maxKw * 20 % 1, 0);
+});

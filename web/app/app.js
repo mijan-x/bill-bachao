@@ -709,6 +709,8 @@ const solarMax = (m) => E.solarLimits(solarAssumptions(), { roofM2: +SOL.roofM2 
 const BAT_NAME = { lfp: "LiFePO4 lithium", lead: "Tubular lead-acid (IPS)" };
 const batteryOptions = () => Object.entries(S.solar.battery_types ?? {}).flatMap(([type, t]) =>
   (t.sizes ?? []).map((z) => ({ id: `${type}:${z.kwh}`, type, kwh: +z.kwh, pack: z.pack, price: Math.round(+z.kwh * +t.cost_per_kwh), usable: +z.kwh * +t.usable, life: +t.life_years })));
+// System sizes in 0.05 kW steps: up to two decimals (1.25 kW), no trailing zeros.
+const kwL = (k) => (Math.round(k * 100) / 100).toLocaleString(isBn() ? "bn-BD" : "en-US", { maximumFractionDigits: 2 });
 const kwhL = (k) => (Math.round(k * 100) / 100).toLocaleString(isBn() ? "bn-BD" : "en-US", { minimumFractionDigits: 1, maximumFractionDigits: 2 });
 const lakh = (v) => (v >= 100000 ? T("Tk {n} lakh", { n: nf(v / 100000, 2) }) : T("Tk {n}", { n: n0(v) }));
 
@@ -726,7 +728,7 @@ function renderSolar(fresh) {
   if (!A || !x.list.length) { $("sol-body").innerHTML = `<div class="card"><p class="hint">${T(A ? "Add appliances to this meter first." : "Solar assumptions are not loaded.")}</p></div>`; SOL.meterId = null; return; }
   if (fresh || SOL.meterId !== m.id || !$("sol-ctl")) {
     SOL.meterId = m.id; SOL.battery = 0; SOL.batType = "lfp"; SOL.derate = 1; SOL.roofM2 = ""; SOL.nem = true; SOL.eligible = true; SOL.growth = 0;
-    const r = E.kwForShare(100, solarBase(m, x), solarAssumptions()); SOL.kw = Math.max(0.5, Math.min(r.kw, solarMax(m).maxKw));
+    const r = E.kwForShare(100, solarBase(m, x), solarAssumptions()); SOL.kw = Math.max(E.KW_MIN, Math.min(r.kw, solarMax(m).maxKw));
     drawSolarControls(m, x);
   }
   drawSolarOut(m, x);
@@ -746,9 +748,9 @@ function drawSolarControls(m, x) {
           <button class="chip" type="button" data-pre="backup">${T("With a battery")}</button>
         </div>
         <label class="sl">${T("System size")} <b id="sl-kw-v"></b>
-          <input type="range" id="sl-kw" min="0.5" max="${lim.maxKw}" step="0.5" value="${Math.min(SOL.kw, lim.maxKw)}"></label>
+          <input type="range" id="sl-kw" min="${E.KW_MIN}" max="${lim.maxKw}" step="${E.KW_STEP}" value="${Math.min(SOL.kw, lim.maxKw)}"></label>
         <label class="sl">${T("Share of my units covered")} <b id="sl-pct-v"></b>
-          <input type="range" id="sl-pct" min="10" max="100" step="5" value="${SOL.pct}"></label>
+          <input type="range" id="sl-pct" min="5" max="100" step="1" value="${SOL.pct}"></label>
         <label>${T("Battery")}
           <select id="sl-bat"><option value="">${T("No battery")}</option>${Object.keys(BAT_NAME).map((ty) => {
             const os = batteryOptions().filter((o) => o.type === ty); if (!os.length) return "";
@@ -780,14 +782,14 @@ function drawSolarControls(m, x) {
     else { SOL.kw = Math.min(+kw.value, mx.maxKw); SOL.reach = null; }
     const bo = batteryOptions().find((o) => o.id === bat.value); SOL.battery = bo ? bo.kwh : 0; SOL.batType = bo ? bo.type : "lfp";
     const d = E.solarDesign({ ...solarBase(m2, x2), kw: SOL.kw }, a);
-    SOL.pct = Math.max(10, Math.min(100, Math.round(d.coveragePct / 5) * 5)); if (src !== "pct") pct.value = SOL.pct;
-    $("sl-kw-v").textContent = T("{k} kW", { k: n1(SOL.kw) });
+    SOL.pct = Math.max(5, Math.min(100, d.coveragePct)); if (src !== "pct") pct.value = SOL.pct;
+    $("sl-kw-v").textContent = T("{k} kW", { k: kwL(SOL.kw) });
     $("sl-pct-v").textContent = `${digits(d.coveragePct)}%`;
     $("sl-bat-v").textContent = bo ? T("{p}: {u} kWh usable, lasts about {y} years.", { p: bo.pack, u: n1(bo.usable), y: digits(bo.life) }) + " " + T(bo.type === "lead" ? "Cheap to buy, but only half is usable and it wears out fast." : "Lasts longest and most of it is usable.") : T("Without a battery, on-grid panels switch off in a power cut.");
     const notes = [];
     if (src === "pct" && SOL.reach && !SOL.reach.reachable) notes.push(T("Without a battery this setup tops out at about {p}% of your units; more panels only waste daytime power.", { p: digits(SOL.reach.maxShare) }));
-    if (mx.limitedBy === "roof") notes.push(T("Your roof area limits the size to {k} kW.", { k: n1(mx.maxKw) }));
-    if (mx.limitedBy === "sanctioned") notes.push(T("Net Metering Guideline 2025 allows up to your sanctioned load ({k} kW).", { k: n1(mx.maxKw) }));
+    if (mx.limitedBy === "roof") notes.push(T("Your roof area limits the size to {k} kW.", { k: kwL(mx.maxKw) }));
+    if (mx.limitedBy === "sanctioned") notes.push(T("Net Metering Guideline 2025 allows up to your sanctioned load ({k} kW).", { k: kwL(mx.maxKw) }));
     $("sl-note").textContent = notes.join(" ");
     drawSolarOut(m2, x2);
   };
@@ -836,7 +838,7 @@ function drawSolarOut(m, x) {
   const load = E.essentialLoadKw(x.list), hrs = E.backupHours(d.batteryUsableKwh, load);
   out.innerHTML = `
       <div class="card sol-hero">
-        <span class="eyebrow" style="text-transform:none;letter-spacing:.02em">${T("A {k} kW system{b} could cover", { k: n1(d.kw), b: d.batteryKwh ? T(" with a {k} kWh battery", { k: kwhL(d.batteryKwh) }) : "" })}</span>
+        <span class="eyebrow" style="text-transform:none;letter-spacing:.02em">${T("A {k} kW system{b} could cover", { k: kwL(d.kw), b: d.batteryKwh ? T(" with a {k} kWh battery", { k: kwhL(d.batteryKwh) }) : "" })}</span>
         <div class="big"><b>${digits(d.coveragePct)}%</b><span class="unit">${T("of {m}'s electricity use", { m: esc(ml(m.label)) })}<br>${T("({a} of {b} kWh a month)", { a: n0((base.monthKwh * 12 - y1.importKwh) / 12), b: n0(base.monthKwh) })}</span></div>
         <div class="metrics">
           <div class="stat"><b>${tk(d.capex.total)}</b><span>${T("total cost (est.)")}</span></div>
