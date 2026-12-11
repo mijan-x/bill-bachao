@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" width="1200" height="340" role="img" aria-label="Bill Bachao banner">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0a1226"/>
+      <stop offset="1" stop-color="#0d2038"/>
+    </linearGradient>
+    <linearGradient id="ac" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#2ee67a"/>
+      <stop offset="1" stop-color="#5fd7ee"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="340" rx="18" fill="url(#bg)"/>
+  <g stroke="#5fd7ee" stroke-opacity="0.09" stroke-width="1">
+    <path d="M0 85H1200M0 170H1200M0 255H1200M240 0V340M480 0V340M720 0V340M960 0V340"/>
+  </g>
+  <polyline points="60,255 640,255 700,200 760,255 830,150 900,255 1140,255" fill="none" stroke="url(#ac)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" opacity="0.85"/>
+  <circle cx="830" cy="150" r="6" fill="#2ee67a"/>
+  <g font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif">
+    <text x="60" y="108" font-size="64" font-weight="800" fill="#ffffff">Bill Bachao</text>
+    <text x="60" y="150" font-size="24" font-weight="500" fill="url(#ac)">Save electricity. Save money. Shape a smarter grid.</text>
+    <text x="60" y="305" font-size="16" fill="#8fa3bd">ClimateSphere AI · Energy Brain  |  International AI Builders Congress 2026  |  Team JU_Segfault</text>
+  </g>
+</svg>
