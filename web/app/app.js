@@ -1195,7 +1195,7 @@ async function speakServer(i, parts, token) {
   // First chunk is one short sentence so sound starts quickly; the rest are grouped up to about 300 characters.
   const chunks = [];
   for (const p of parts) {
-    const max = chunks.length ? 300 : 110;
+    const max = 650; // one request per answer where it fits: the speech service has a small free quota
     if (chunks.length && (chunks[chunks.length - 1] + " " + p).length <= max) chunks[chunks.length - 1] += " " + p; else chunks.push(p.slice(0, 650));
   }
   const fetchChunk = async (t) => {
