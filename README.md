@@ -15,7 +15,7 @@ An AI energy assistant for electricity users in Bangladesh. It reads your meter 
 ![Finalist](https://img.shields.io/badge/International%20AI%20Builders%20Congress%202026-Finalist-2ee67a?labelColor=0a1226)
 ![Track](https://img.shields.io/badge/Track-ClimateSphere%20AI%20%C2%B7%20Energy%20Brain-5fd7ee?labelColor=0a1226)
 ![Team](https://img.shields.io/badge/Team-JU__Segfault-5fd7ee?labelColor=0a1226)
-![Tests](https://img.shields.io/badge/tests-68%20JS%20%2B%2018%20Python%20passing-2ee67a?labelColor=0a1226)
+![Tests](https://img.shields.io/badge/tests-75%20JS%20%2B%2024%20Python%20passing-2ee67a?labelColor=0a1226)
 
 [Live app](https://bill-bachao-navy.vercel.app) &nbsp;|&nbsp; [Features](#key-features) &nbsp;|&nbsp; [Screenshots](#product-showcase) &nbsp;|&nbsp; [Architecture](#system-architecture) &nbsp;|&nbsp; [AI engineering](#ai-engineering) &nbsp;|&nbsp; [Real vs estimated](#real-vs-estimated-data) &nbsp;|&nbsp; [Run it](#getting-started) &nbsp;|&nbsp; [Team](#team-ju_segfault)
 
@@ -69,7 +69,7 @@ Bill Bachao turns the meter and the household's own appliances into a plan.
 | Skip typing numbers | Photo of the meter becomes the reading (kWh, or the prepaid balance) |
 | Avoid the peak | A nightly 7 to 11 PM challenge built from your own appliances |
 | Decide with the weather | Forecast for your upazila turned into appliance tips, with a heat-safety rule |
-| Explore solar | System size, battery, shade, cash or loan, payback and 25-year gain from sourced Bangladesh prices |
+| Explore solar | Three battery-backed choices (cover all my units, cover my daytime use, start small), priced from in-stock listings on Bangladesh seller sites, with saving and payback |
 | Ask in your own words | Energy agent in Bangla, English or Banglish, typed or spoken |
 
 **Scope, in order of priority:** homes first. Shops are in **beta**. Industry and agriculture are shown as **coming soon** and give only rough estimates. See [Real vs estimated data](#real-vs-estimated-data).
@@ -123,7 +123,7 @@ Actions from your own appliances that move use out of 7 to 11 PM, with a kWh tar
 <td valign="top">
 
 **7. Solar calculator**<br>
-Size or share of units, battery (LiFePO4 or lead-acid), roof shade and area, cash or solar loan. Compares four setups and marks the one that pays best.
+Three choices, each a complete system with a battery: panels, battery, inverter, frames and cables, and installation at 4% of the equipment. Priced from a refreshable price book of Bangladesh seller listings.
 
 </td>
 <td valign="top">
@@ -196,7 +196,7 @@ flowchart LR
   F --> G
   G --> H[Saving ideas and<br/>weather tips]
   H --> I[Tonight's 7 to 11 PM<br/>challenge]
-  G --> J[Go solar<br/>cost, payback, loan]
+  G --> J[Go solar<br/>3 battery-backed options]
   G --> K[Ask the energy agent<br/>Bangla, English, Banglish]
 ```
 
@@ -207,7 +207,7 @@ flowchart LR
 5. **See consumption and the bill estimate**, with a warning before you cross into a dearer slab.
 6. **Get personal recommendations**: the easiest saving, weather tips, what-if.
 7. **Join tonight's peak-hour challenge.**
-8. **Explore solar**, with cash or loan, and compare setups.
+8. **Explore solar**: pick cover all, daytime or start small; every system includes a battery.
 
 ---
 
@@ -363,9 +363,11 @@ Every figure in the app is an **estimate, not your official bill**. The app says
 | Demand charges (Tk 42 per kW homes and farms, Tk 90 shops) and meter rent | Home Tk 42 per kW of sanctioned load is confirmed by press reports of DPDC's rules; the others are from a published tariff list. The app leaves the demand charge out until the user adds a sanctioned load, and **meter rent (Tk 40 for a single-phase company meter, per DPDC) is not included yet**. Check against a real bill. |
 | Evening peak 7 to 11 PM | From IEEFA, in the knowledge base |
 | Solar: sun hours (about 4.5 kWh/m² a day) | Sourced |
-| Solar: cost (Tk 25,000 fixed + Tk 48,000 per kW; LiFePO4 battery Tk 20,000 per kWh) | **Shop prices from December 2026, not installer quotes.** The app says so. |
-| Solar: Tk 10.50 export price | Sourced from news reports and the government notice. Counted only with a battery by default; 10% of each payout is kept by the distribution company. After the scheme, leftover units are counted at the bulk rate of Tk 8.39, an **assumption**. |
-| Solar loan (up to 6% a year, 10 years, 1 year grace) | Sourced from the government's solar loan fund announcement (Sep 2026). Treating the grace year as interest-only is an **assumption**. |
+| Solar: battery, inverter and panel prices | **Seller listings checked 13 Dec 2026** (Solar24, GP Tech BD, Solaric Watt, BDStall; IPS Bazar BD and BD Solar Energy compared). Only in-stock, complete, compatible listings count; the cheapest per product is used. Stored with seller, URL and date in `solar_prices` (`data/solar-prices/`). **Not installer quotes.** |
+| Solar: frames, cables and protection (Tk 3,000 + Tk 4,000 per kW) | **Estimate, needs verification.** |
+| Solar: installation | 4% of the equipment subtotal (configurable between 3% and 5%). |
+| Solar sizing | Project rule, not an engineering formula: the battery tier at or below the need, panels below the battery's kWh number, inverter matching the battery voltage. Cover-all may cover only part of the use; the app says so. |
+| Solar: Tk 10.50 export price and solar loan | Kept in the engine, but **not counted in the app's three options**: they use off-grid hybrid inverters (self-use with a battery), which do not export. |
 | Home bill formula | (energy at the slab rates + Tk 42 per kW) × 1.05. At 1 kW our engine matches six sample bills (50, 75, 200, 300, 400, 600 units) of a third-party calculator to the paisa; pinned in `tests/energy.test.js`. |
 | Weather | Real forecast data from Open-Meteo, cached 3 hours. |
 | Meter OCR | Tested on **2 photos of real meters and 1 DPDC bill**. A small test: more meters, lighting and angles are still to be tested. |
@@ -389,12 +391,22 @@ npx serve web/app
 **Tests**
 
 ```bash
-node --test tests/logic.test.js tests/energy.test.js     # 68 JavaScript tests
+node --test tests/logic.test.js tests/energy.test.js     # 75 JavaScript tests
 
 python -m venv .venv && source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r api/requirements.txt -r mcp/requirements.txt pytest
-pytest -q                                                # 18 Python tests
+pytest -q                                                # 24 Python tests
 ```
+
+**Refresh solar prices**
+
+```bash
+# Hand-reviewed listings (or the output of scripts/prices/fetch_woocommerce.py) -> new price book + SQL
+python scripts/prices/prices.py --book data/solar-prices/book.json \
+  --listings data/solar-prices/listings-2026-12-13.json --write --sql /tmp/prices.sql
+```
+
+A price changes only when a complete, in-stock, compatible listing is cheaper; a price that cannot be verified is kept and marked `needs_verification`. The fetcher checks `robots.txt` and waits 2 seconds between requests.
 
 **Use your own Supabase project (optional)**
 
@@ -412,11 +424,11 @@ pytest -q                                                # 18 Python tests
 
 | Suite | Command | What it checks |
 |---|---|---|
-| Engine, `tests/energy.test.js` | `node --test tests/energy.test.js` | Home, business and agriculture bills; slab guard; prepaid balance and days left; what-if; readings to daily use and month projection; weather tips and the heat-safety rule; challenge actions and streak; the solar model (cost, generation, net metering, battery, lead-acid, loan, setup comparison); tariff rows from the database; and that the engine copies in `web/app/` and `supabase/functions/agent/` are identical to `shared/energy.js`. |
+| Engine, `tests/energy.test.js` | `node --test tests/energy.test.js` | Home, business and agriculture bills; slab guard; prepaid balance and days left; what-if; readings to daily use and month projection; weather tips and the heat-safety rule; challenge actions and streak; the solar model, and the three battery-backed options (battery always included, conservative battery tier, panels below the battery size, matching inverter, installation 3% to 5%, missing prices); tariff rows from the database; and that the engine copies in `web/app/` and `supabase/functions/agent/` are identical to `shared/energy.js`. |
 | Prototype logic, `tests/logic.test.js` | `node --test tests/logic.test.js` | Home tariff slabs, VAT and demand charge, the first prototype's twin and its safety rules (for example no challenge in dangerous heat), and that Python and JavaScript agree (412 units gives Tk 3,684.58). |
-| Python, `tests/test_*.py` | `pytest -q` | The first prototype's tariff, twin and Slab Guard maths, its FastAPI endpoints (including the refusal to guess a meter reading without a key) and its MCP server. |
+| Python, `tests/test_*.py` | `pytest -q` | The first prototype's tariff, twin and Slab Guard maths, its FastAPI endpoints (including the refusal to guess a meter reading without a key), its MCP server, and the solar price-book rules (cheaper compatible in-stock listings only; unverifiable prices kept and flagged). |
 
-Current result: **68 JavaScript and 18 Python tests pass.** There are no automated end-to-end browser tests; the live app was checked by hand and with scripted sessions.
+Current result: **75 JavaScript and 24 Python tests pass.** There are no automated end-to-end browser tests; the live app was checked by hand and with scripted sessions.
 
 ---
 

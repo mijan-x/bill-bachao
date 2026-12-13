@@ -27,6 +27,7 @@ Rules:
 - If the user asks for something the tools cannot support (for example an exact official bill), say so plainly instead of guessing.
 - Safety: never advise an AC above 27°C, never advise turning cooling off in dangerous heat (feels like 41°C or more), and never give medical advice (emergency: call 999).
 - For general advice (peak hours, safe cooling, tariff rules, app help) use search_knowledge and name the source title.
+- Solar: use solar_plan with option cover, day or small. Every system you suggest includes a battery; never suggest solar without one. Quote its total cost, saving and payback, and say prices are seller listings, not installer quotes.
 - Do not state any figure (percentages, kWh, taka, hours, temperatures) that did not come from a tool result. Never do your own arithmetic or add savings up: copy numbers from tool results (for several ideas together use saving_ideas.all_together).
 - For "how can I save / cut my bill" questions call saving_ideas and use its numbers. For a specific change call what_if.
 - Cooling advice: AC at 26 to 27°C. The evening peak is about 7 to 11 PM; heavy jobs move to after 11 PM.
@@ -37,13 +38,13 @@ const TOOLS = [
   { name: "estimate_bill", description: "Bill breakdown for a meter. Without units it uses this month's projection.", parameters: { type: "object", properties: { meter: { type: "string", description: "Meter name, e.g. 'Home meter'. Optional." }, units: { type: "number", description: "kWh for the month. Optional." } } } },
   { name: "what_if", description: "Change one appliance's hours per day or quantity and get the kWh and taka saved per month.", parameters: { type: "object", properties: { meter: { type: "string" }, appliance: { type: "string", description: "Appliance name, e.g. 'AC'" }, hours_per_day: { type: "number" }, quantity: { type: "integer" } }, required: ["appliance"] } },
   { name: "saving_ideas", description: "Ranked ways to cut this meter's bill: for each appliance, the kWh and taka saved per month by running it one hour less a day.", parameters: { type: "object", properties: { meter: { type: "string" } } } },
-  { name: "solar_plan", description: "Rooftop solar design for a meter: cost, monthly benefit, payback, 25-year gain. Optional kw (size), battery_kwh (packs sold: LiFePO4 2.56, 5.12, 10.24, 15.36; lead-acid 2.4, 4.8, 9.6), battery_type (lfp or lead), net_metering (default true), loan_share (0 to 1). Without kw it picks the size that covers all units.", parameters: { type: "object", properties: { meter: { type: "string" }, kw: { type: "number" }, battery_kwh: { type: "number" }, battery_type: { type: "string", enum: ["lfp", "lead"] }, net_metering: { type: "boolean" }, loan_share: { type: "number", description: "Share of the cost borrowed as a solar loan, 0 to 1" } } } },
+  { name: "solar_plan", description: "Battery-backed rooftop solar for a meter, priced from Bangladesh sellers. option: cover (all my units), day (my daytime use) or small (start small, the lowest starting price). Every system includes a battery; never suggest solar without one. Returns the parts, cost (equipment + installation), monthly saving, payback and coverage.", parameters: { type: "object", properties: { meter: { type: "string" }, option: { type: "string", enum: ["cover", "day", "small"] } } } },
   { name: "weather", description: "Forecast for the user's area (3 days) and weather tips for their appliances.", parameters: { type: "object", properties: {} } },
   { name: "tonight_challenge", description: "Tonight's 7 to 11 PM challenge: actions from the user's appliances and kWh each moves.", parameters: { type: "object", properties: {} } },
   { name: "search_knowledge", description: "Search Bill Bachao's knowledge base (tariff rules, peak hours, safe cooling, app help).", parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } },
 ].map((f) => ({ type: "function", function: f }));
 
-type Ctx = { db: SupabaseClient; admin: SupabaseClient; profile: Record<string, string>; meters: any[]; tariffs: any; solar: any; sources: any[] };
+type Ctx = { db: SupabaseClient; admin: SupabaseClient; profile: Record<string, string>; meters: any[]; tariffs: any; solar: any; solarPrices: any[]; sources: any[] };
 
 const toEngine = (a: any) => ({ name: a.name, catalog_id: a.catalog_id, watts: +a.watts, qty: +a.qty, hours: +a.hours, duty: +a.duty, period: a.period });
 function pickMeter(c: Ctx, name?: string) {
@@ -133,20 +134,17 @@ async function runTool(c: Ctx, name: string, args: any): Promise<unknown> {
     case "solar_plan": {
       const m = pickMeter(c, args.meter); if (!m || !c.solar) return { error: "no meter or no solar assumptions" };
       const f = meterFacts(c, m), A = c.solar, share = E.daytimeShare(f.list) ?? +A.daytime_share;
-      const a = E.solarAssumptionsFromRow(A);
-      const base = { monthKwh: f.units, category: m.category, daytimeShare: share, netMetering: args.net_metering !== false, batteryKwh: Math.max(0, +args.battery_kwh || 0), batteryType: args.battery_type === "lead" ? "lead" : "lfp",
-        exportEligible: Date.now() <= new Date(A.install_deadline).getTime(), loanShare: Math.max(0, Math.min(1, +args.loan_share || 0)) };
-      const kw = +args.kw > 0 ? +args.kw : E.kwForShare(100, base, a, c.tariffs).kw;
-      const d = E.solarDesign({ ...base, kw }, a, c.tariffs);
-      const load = E.essentialLoadKw(f.list);
-      return { meter: m.label, system_kw: d.kw, battery_kwh: d.batteryKwh, battery_type: d.batteryKwh ? d.batteryType : null, net_metering: d.netMetering, covers_percent_of_use: d.coveragePct, total_cost_tk: d.capex.total,
-        cost_parts_tk: { panels_inverter_install: d.capex.panels, battery: d.capex.battery, hybrid_inverter_extra: d.capex.hybrid },
-        power_cut_backup_hours: d.batteryKwh ? E.backupHours(d.batteryUsableKwh, load) : 0,
-        tk_benefit_per_month: Math.round(d.monthly.netTk), tk_10_50_export_price_counted: d.incentive.applies, why_not_counted: d.incentive.reason,
-        loan: d.loan.amount ? { amount_tk: d.loan.amount, up_front_tk: d.loan.own, monthly_instalment_tk: d.loan.monthly, years: d.loan.years, grace_years: d.loan.graceYears, interest_total_tk: d.loan.totalInterest } : null, payback_years: d.paybackYears, payback_years_without_export_income: d.paybackNoExport,
-        net_gain_tk_over_years: d.netGain, years: d.years, irr_percent: d.irr == null ? null : Math.round(d.irr * 1000) / 10, bill_before_tk: Math.round(d.monthly.billBefore),
-        bill_after_tk: Math.round(d.monthly.billAfter), panels: d.panelCount, roof_m2: d.roofM2, daytime_share: share, cost_per_kw_verified: !!A.verified,
-        note: "Costs are market estimates, not installer quotes; get two quotes. Tk 10.50 per exported unit (Power Division notice, 1 Sep 2026) is for systems installed by 28 Feb 2027, paid to 28 Feb 2030; news reports tie it to battery-backed systems, so it is counted only with a battery unless the user's distribution company confirms otherwise. The distribution company keeps 10% of each export payout. Leftover units after that are counted at the bulk rate. On-grid panels without a battery switch off in a power cut. A government solar loan fund lends at up to 6% a year for up to 10 years with one year interest only. The solar section of the app lets the user change size, share, battery, loan and roof, and compares setups." };
+      const a = E.solarAssumptionsFromRow(A), option = ["cover", "day", "small"].includes(args.option) ? args.option : "cover";
+      const inp = { monthKwh: f.units, category: m.category, daytimeShare: share };
+      const r = E.solarRecommend(option, inp, c.solarPrices, a, { installPct: A.install_pct, bosFixed: A.bos_fixed, bosPerKw: A.bos_per_kw });
+      if (!r) return { error: "solar prices are not available right now" };
+      const d = E.solarRecommendDesign(r, inp, a, c.tariffs);
+      return { meter: m.label, option, panels: r.panels, panel_kw_total: r.kw, battery_kwh: r.battery.kwh, battery_type: r.battery.chemistry === "lead" ? "lead-acid" : "lithium (LiFePO4)",
+        inverter_kw: r.inverter.kw, cost_tk: { battery: r.parts.battery, inverter: r.parts.inverter, panels: r.parts.panels, frames_cables_protection: r.parts.other, installation: r.installation, installation_percent: Math.round(r.installPct * 100), total: r.total },
+        covers_percent_of_use: d.coveragePct, could_save_tk_per_month: Math.round(d.monthly.netTk), bill_before_tk: Math.round(d.monthly.billBefore), bill_after_tk: Math.round(d.monthly.billAfter),
+        payback_years: d.paybackYears, net_gain_tk_over_years: d.netGain, years: d.years, power_cut_backup_hours: E.backupHours(d.batteryUsableKwh, E.essentialLoadKw(f.list)),
+        meets_the_option_goal: r.meetsNeed, room_to_add_panels_kw: r.growRoomKw, prices_checked_on: r.checkedOn, some_price_needs_verification: r.needsCheck,
+        note: "Every system includes a battery. Sizes are chosen conservatively (the battery tier at or below the need; panels below the battery size), so cover-all may cover only part of the use: say so and suggest asking an installer. Prices are the best in-stock offers seen on Bangladesh seller sites, not quotes; installation is a percentage of the equipment. Self-use with an off-grid hybrid inverter: no export income is counted. Savings are estimates." };
     }
     case "weather": {
       const days = await weatherDays(c);
@@ -219,14 +217,15 @@ Deno.serve(async (req) => {
   const { data: quota } = await admin.rpc("take_api_quota", { p_feature: "agent", p_ip_hash: idHash, p_ip_cap: 60, p_global_cap: 2000 });
   if (quota !== "ok") return json({ error: quota === "ip_limit" ? "You reached today's 60 questions. Try again tomorrow." : "The agent's daily limit is reached. Try again tomorrow." }, 429);
 
-  const [prof, meters, tariffs, solar] = await Promise.all([
+  const [prof, meters, tariffs, solar, solarPrices] = await Promise.all([
     db.from("profiles").select("display_name, username, district, upazila").maybeSingle(),
     db.from("meters").select("id,label,category,billing,sanctioned_kw,created_at, meter_appliances(name,catalog_id,watts,qty,hours,duty,period), recharges(amount_tk,balance_after_tk,created_at), readings(kwh,balance_tk,read_at)").order("created_at"),
     db.from("tariffs").select("category,kind,data,source,verified,effective_from"),
     db.from("solar_assumptions").select("*").order("effective_from", { ascending: false }).limit(1).maybeSingle(),
+    db.from("solar_prices").select("key,kind,chemistry,voltage,kwh,kw,watts,price_tk,status,verified_on"),
   ]);
   if (!prof.data) return json({ error: "No profile" }, 404);
-  const c: Ctx = { db, admin, profile: prof.data, meters: meters.data ?? [], tariffs: Object.assign({}, E.TARIFFS, E.tariffsFromRows(tariffs.data ?? [])), solar: solar.data, sources: [] };
+  const c: Ctx = { db, admin, profile: prof.data, meters: meters.data ?? [], tariffs: Object.assign({}, E.TARIFFS, E.tariffsFromRows(tariffs.data ?? [])), solar: solar.data, solarPrices: solarPrices.data ?? [], sources: [] };
   const who_ = `The user is ${prof.data.display_name} in ${prof.data.upazila}, ${prof.data.district}. Their meters: ${c.meters.map((m) => `${m.label} (${m.category}, ${m.billing})`).join("; ") || "none yet"}. Today is ${new Date(Date.now() + 6 * 3600e3).toISOString().slice(0, 10)} (Bangladesh).`;
 
   // Answer language follows the latest question: Bangla script (U+0980 to U+09FF) or mixed speech -> Bangla;

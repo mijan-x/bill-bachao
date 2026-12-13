@@ -416,3 +416,64 @@ test("home bill without a sanctioned load has no demand charge; 2 kW adds Tk 84 
   assert.equal(b.demand, 84);
   assert.equal(b.total, 725.55); // (607 + 84) x 1.05
 });
+
+// ---- battery-backed solar recommendations (priced from the solar_prices book)
+const BOOK = require("../data/solar-prices/book.json");
+const SA2 = { ...SA, batteryTypes: { lfp: { costPerKwh: 20000, lifeYears: 10, usable: 0.9, roundtrip: 0.9 }, lead: { costPerKwh: 10000, lifeYears: 4, usable: 0.5, roundtrip: 0.8 } } };
+const HH = (k) => ({ monthKwh: k, daytimeShare: 0.45, category: "home" });
+test("every recommended solar system includes a battery, for every option and size", () => {
+  for (const k of [60, 150, 300, 416, 800, 1500]) for (const o of ["cover", "day", "small"]) {
+    const r = E.solarRecommend(o, HH(k), BOOK, SA2);
+    assert.ok(r && r.battery.kwh > 0 && r.parts.battery > 0, `${o} at ${k}`);
+    const d = E.solarRecommendDesign(r, HH(k), SA2);
+    assert.ok(d.batteryKwh > 0 && d.netMetering === false && d.capex.total === r.total);
+  }
+});
+test("solar: conservative floor tier (need 3 to 4 kW with 2.4, 5.12, 10.24 kWh batteries picks 2.4)", () => {
+  const rows = BOOK.filter((r) => r.key !== "battery:lfp:24v:2.56kwh" && r.key !== "battery:lfp:48v:16.07kwh");
+  const r = E.solarRecommend("cover", HH(330), rows, SA2);
+  assert.ok(r.needKw >= 3 && r.needKw <= 4, `need ${r.needKw}`);
+  assert.equal(r.battery.kwh, 2.4);
+  assert.equal(E.solarRecommend("cover", HH(330), BOOK, SA2).battery.kwh, 2.56); // the largest tier at or below the need
+  assert.equal(E.solarRecommend("cover", HH(800), BOOK, SA2).battery.kwh, 5.12);  // need 7.8 kW: 5.12, not 10.24
+});
+test("solar: panels stay below the battery's kWh number, the inverter matches the battery voltage and takes the panels", () => {
+  for (const k of [60, 150, 300, 800, 1500]) for (const o of ["cover", "day", "small"]) {
+    const r = E.solarRecommend(o, HH(k), BOOK, SA2);
+    assert.ok(r.kw < r.battery.kwh, `${o} ${k}: ${r.kw} kW vs ${r.battery.kwh} kWh`);
+    assert.equal(r.inverter.voltage, r.battery.voltage);
+    assert.ok(r.inverter.kw >= r.kw);
+    if (o !== "small") assert.ok(r.kw <= Math.max(r.needKw, 0.62) + 1e-9);
+  }
+});
+test("solar: start small is the cheapest system with room to grow (inverter at least 1.5x the panels)", () => {
+  const r = E.solarRecommend("small", HH(300), BOOK, SA2);
+  assert.ok(r.inverter.kw >= 1.5 * r.kw && r.growRoomKw > 0);
+  assert.ok(r.total <= E.solarRecommend("day", HH(300), BOOK, SA2).total);
+  assert.ok(r.total <= E.solarRecommend("cover", HH(300), BOOK, SA2).total);
+});
+test("solar: installation is 3% to 5% of the equipment subtotal (default 4%), counted once", () => {
+  const r = E.solarRecommend("cover", HH(416), BOOK, SA2);
+  const eq = r.parts.battery + r.parts.inverter + r.parts.panels + r.parts.other;
+  assert.equal(r.equipment, eq);
+  assert.equal(r.installPct, 0.04);
+  assert.equal(r.installation, Math.round(eq * 0.04));
+  assert.equal(r.total, eq + r.installation);
+  assert.equal(E.solarRecommend("cover", HH(416), BOOK, SA2, { installPct: 0.03 }).installation, Math.round(eq * 0.03));
+  assert.equal(E.solarRecommend("cover", HH(416), BOOK, SA2, { installPct: 0.09 }).installPct, 0.05);
+  assert.equal(E.solarRecommend("cover", HH(416), BOOK, SA2, { installPct: 0.01 }).installPct, 0.03);
+});
+test("solar: missing prices give no recommendation; a price needing verification is used and flagged", () => {
+  assert.equal(E.solarRecommend("cover", HH(300), [], SA2), null);
+  assert.equal(E.solarRecommend("cover", HH(300), BOOK.filter((r) => r.kind !== "inverter"), SA2), null);
+  assert.equal(E.solarRecommendDesign(null, HH(300), SA2), null);
+  const rows = BOOK.map((r) => (r.key === "battery:lfp:24v:2.56kwh" ? { ...r, status: "needs_verification" } : r));
+  const r = E.solarRecommend("cover", HH(330), rows, SA2);
+  assert.ok(r.battery.needsCheck && r.needsCheck);
+});
+test("solar: replacements use the real battery and inverter prices", () => {
+  const r = E.solarRecommend("small", HH(300), BOOK, SA2), d = E.solarRecommendDesign(r, HH(300), SA2);
+  const y4 = d.cashflow.find((c) => c.y === 4); // lead-acid lasts 4 years
+  assert.equal(r.battery.chemistry, "lead");
+  assert.equal(y4.repl, r.parts.battery);
+});

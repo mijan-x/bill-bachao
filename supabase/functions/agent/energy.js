@@ -166,6 +166,8 @@
   // about the same as an on-grid one, so no extra there.
   function solarCapex(kw, batteryKwh, a, inp = {}) {
     if (!(kw > 0)) return { panels: 0, battery: 0, hybrid: 0, total: 0 };
+    // A priced recommendation (solarRecommend) passes its own costs: everything except the battery counts as "panels".
+    if (inp.capex) return { panels: Math.round(inp.capex.total - inp.capex.battery), battery: Math.round(inp.capex.battery), hybrid: 0, total: Math.round(inp.capex.total) };
     const b = batterySpec(a, inp.batteryType), bk = batteryKwh || 0;
     const panels = a.fixedCost + kw * a.costPerKw, battery = bk * b.costPerKwh;
     const hybrid = bk > 0 && inp.netMetering !== false ? kw * (a.hybridPremiumPerKw || 0) : 0;
@@ -233,8 +235,8 @@
       const r = solarYear(inp, a, table, age, rate), scale = Math.pow(1 + g, y - 1);
       const om = a.omPct * capex.panels, loanPay = loan.byYear[y - 1] || 0;
       let repl = 0;
-      if (inp.kw > 0 && y % a.inverterLifeYears === 0) repl += inp.kw * a.inverterCostPerKw;
-      if (inp.batteryKwh > 0 && y % B.lifeYears === 0) repl += inp.batteryKwh * B.costPerKwh;
+      if (inp.kw > 0 && y % a.inverterLifeYears === 0) repl += inp.inverterPrice != null ? inp.inverterPrice : inp.kw * a.inverterCostPerKw;
+      if (inp.batteryKwh > 0 && y % B.lifeYears === 0) repl += inp.batteryPrice != null ? inp.batteryPrice : inp.batteryKwh * B.costPerKwh;
       const net = r.avoided * scale + r.exportTk - om - repl - loanPay;
       const prev = cum; cum += net; flows.push(net); totalGen += r.gen; totalCost += om + repl;
       if (payback == null && cum >= 0 && net > 0) payback = (y - 1) + (-prev) / net;
@@ -292,6 +294,95 @@
     const best = opts.reduce((b, o) => (o.netGain > b.netGain ? o : b), opts[0]);
     return { options: opts, best: best.id };
   }
+  // ---------------------------------------------------------------- battery-backed solar recommendations
+  // Every system the app recommends has a battery. Prices come from the solar_prices table: one row per compatible
+  // product (a battery of one chemistry, voltage and size; an off-grid hybrid inverter of one battery voltage and rating;
+  // a panel of one wattage), each with the best verified offer from Bangladesh sellers. Rows: { kind, chemistry, voltage,
+  // kwh, kw, watts, price_tk, status, verified_on }. Rows needing verification keep their last price and are flagged.
+  function priceBook(rows) {
+    const ok = (r) => r && +r.price_tk > 0 && r.status !== "inactive";
+    const map = (r) => ({ key: r.key, kind: r.kind, chemistry: r.chemistry, voltage: +r.voltage || null, kwh: +r.kwh || null, kw: +r.kw || null, watts: +r.watts || null,
+      price: +r.price_tk, needsCheck: r.status !== "verified", verifiedOn: r.verified_on || null });
+    const list = (rows || []).filter(ok).map(map);
+    return {
+      batteries: list.filter(r => r.kind === "battery" && r.kwh > 0 && r.voltage > 0).sort((x, y) => x.kwh - y.kwh || x.price - y.price),
+      inverters: list.filter(r => r.kind === "inverter" && r.kw > 0 && r.voltage > 0).sort((x, y) => x.price - y.price),
+      panels: list.filter(r => r.kind === "panel" && r.watts > 0).sort((x, y) => x.price / x.watts - y.price / y.watts || x.watts - y.watts),
+    };
+  }
+  // Conservative tier: the largest battery whose kWh is at or below the need (the number of kW of panels the need calls for);
+  // if every battery is larger than the need, the smallest one.
+  function floorTier(batteries, need) {
+    const sizes = [...new Set(batteries.map(b => b.kwh))].sort((x, y) => x - y);
+    const fit = sizes.filter(k => k <= need + 1e-9);
+    const kwh = fit.length ? fit[fit.length - 1] : sizes[0];
+    return batteries.filter(b => b.kwh === kwh).sort((x, y) => x.price - y.price)[0] || null;
+  }
+  // Panels for one battery: the most whole panels whose total kW stays below the battery's kWh number (the project's
+  // selection rule), at or below maxKw, and that a matching-voltage inverter can take. Returns null when nothing fits.
+  function fitSystem(bat, book, maxKw, headroom = 1) {
+    const p = book.panels[0]; if (!bat || !p) return null;
+    let n = Math.floor(Math.min(maxKw, bat.kwh - 1e-6) * 1000 / p.watts + 1e-9);
+    while ((n * p.watts) / 1000 >= bat.kwh - 1e-9) n--;
+    n = Math.max(1, n);
+    for (; n >= 1; n--) {
+      const kw = (n * p.watts) / 1000;
+      if (kw >= bat.kwh) continue;
+      const inv = book.inverters.find(v => v.voltage === bat.voltage && v.kw + 1e-9 >= kw * headroom);
+      if (inv) return { battery: bat, inverter: inv, panel: p, panels: n, kw: Math.round(kw * 100) / 100 };
+    }
+    return null;
+  }
+  // option: "cover" (all my units), "day" (my daytime use) or "small" (an entry system that can grow).
+  // inp: { monthKwh, daytimeShare }. cfg: { installPct (0.03 to 0.05, default 0.04), bosFixed, bosPerKw }.
+  function solarRecommend(option, inp, rows, a, cfg = {}) {
+    const book = priceBook(rows);
+    if (!book.batteries.length || !book.inverters.length || !book.panels.length) return null;
+    const perKwDay = a.sunHours * a.performanceRatio, dayKwh = (inp.monthKwh * 12) / 365;
+    const share = Math.max(0, Math.min(1, inp.daytimeShare ?? 0.6));
+    const needKw = option === "day" ? (dayKwh * share) / perKwDay : dayKwh / perKwDay;
+    let sys = null;
+    if (option === "small") {
+      // Cheapest complete system with room to grow: about 1 kW of panels or less, and an inverter at least 1.5x the panels.
+      const all = book.batteries.map(b => fitSystem(b, book, Math.min(1.3, needKw > 0 ? Math.max(needKw, 0.6) : 1.3), 1.5)).filter(Boolean);
+      sys = all.map(x => ({ x, cost: x.battery.price + x.inverter.price + x.panels * x.panel.price })).sort((p, q) => p.cost - q.cost)[0]?.x || null;
+    } else {
+      // Start at the floor tier; if no inverter fits it, step down a tier.
+      const tiers = [...new Set(book.batteries.map(b => b.kwh))].sort((x, y) => y - x);
+      const first = floorTier(book.batteries, needKw);
+      for (const k of tiers.filter(t => t <= first.kwh)) {
+        const bat = book.batteries.filter(b => b.kwh === k).sort((x, y) => x.price - y.price)[0];
+        sys = fitSystem(bat, book, Math.max(needKw, (book.panels[0].watts / 1000)));
+        if (sys) break;
+      }
+    }
+    if (!sys) return null;
+    const pct = Math.max(0.03, Math.min(0.05, cfg.installPct == null ? 0.04 : +cfg.installPct));
+    const other = Math.round((cfg.bosFixed ?? 3000) + (cfg.bosPerKw ?? 4000) * sys.kw);
+    const parts = { battery: sys.battery.price, inverter: sys.inverter.price, panels: sys.panels * sys.panel.price, other };
+    const equipment = parts.battery + parts.inverter + parts.panels + parts.other;
+    const installation = Math.round(equipment * pct);
+    const dailyGen = sys.kw * perKwDay;
+    return {
+      option, needKw: Math.round(needKw * 100) / 100, kw: sys.kw, panels: sys.panels, panelWatts: sys.panel.watts,
+      battery: { kwh: sys.battery.kwh, chemistry: sys.battery.chemistry, voltage: sys.battery.voltage, price: sys.battery.price, needsCheck: sys.battery.needsCheck },
+      inverter: { kw: sys.inverter.kw, voltage: sys.inverter.voltage, price: sys.inverter.price, needsCheck: sys.inverter.needsCheck },
+      parts, equipment, installPct: pct, installation, total: equipment + installation,
+      needsCheck: sys.battery.needsCheck || sys.inverter.needsCheck || sys.panel.needsCheck,
+      // Whether the panels can make the units the option aims at (all units, or daytime units). Never promised.
+      meetsNeed: dailyGen >= (option === "day" ? dayKwh * share : dayKwh) * 0.95,
+      growRoomKw: Math.max(0, Math.round((sys.inverter.kw - sys.kw) * 100) / 100),
+      checkedOn: [sys.battery.verifiedOn, sys.inverter.verifiedOn, sys.panel.verifiedOn].filter(Boolean).sort()[0] || null,
+    };
+  }
+  // A recommendation run through the year-by-year model: self-use with the battery (off-grid hybrid inverters do not
+  // export), replacements at the real battery and inverter prices.
+  function solarRecommendDesign(rec, inp, a, table = TARIFFS) {
+    if (!rec) return null;
+    return solarDesign({ ...inp, kw: rec.kw, batteryKwh: rec.battery.kwh, batteryType: rec.battery.chemistry === "lead" ? "lead" : "lfp", netMetering: false,
+      exportEligible: false, loanShare: 0, capex: { total: rec.total, battery: rec.parts.battery }, batteryPrice: rec.parts.battery, inverterPrice: rec.parts.inverter }, a, table);
+  }
+
   // The solar_assumptions row (snake_case, numbers as strings) -> the engine's assumptions. Missing newer columns get the
   // values the app used before they existed, so an older row still works.
   function solarAssumptionsFromRow(A, now = Date.now()) {
@@ -481,6 +572,6 @@
   }
 
   root.Energy = { TARIFFS, tariffsFromRows, daytimeShare, weatherTips, challengeActions, challengeTarget, streak, usageFromReadings, monthFromReadings, prepaidStatus, bill, marginalRate, dailyKwh, totalDailyKwh, monthlyKwh, shares, slabGuard,
-    costPerKwh, prepaidDaysLeft, recharge, lowBalance, whatIf, solarPlan, solarDesign, solarCompare, solarAssumptionsFromRow, loanPlan, solarLimits, kwForShare, KW_STEP, KW_MIN, seasonFactors, batterySpec, essentialLoadKw, backupHours };
+    costPerKwh, prepaidDaysLeft, recharge, lowBalance, whatIf, solarPlan, solarDesign, solarCompare, solarAssumptionsFromRow, loanPlan, solarLimits, kwForShare, KW_STEP, KW_MIN, seasonFactors, batterySpec, essentialLoadKw, backupHours, priceBook, solarRecommend, solarRecommendDesign };
   if (typeof module !== "undefined" && module.exports) module.exports = root.Energy;
 })(typeof window !== "undefined" ? window : globalThis);
