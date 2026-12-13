@@ -858,6 +858,7 @@ async function ask(q, opts = {}) {
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(T(j.error || "The agent could not answer. Try again."));
     AG.msgs.push({ role: "assistant", content: j.answer, tools: j.tools, sources: j.sources, model: j.model });
+    if (!(opts.voice || V.autoread)) prefetchVoice(j.answer);
   } catch (x) { AG.msgs.push({ role: "assistant", content: `⚠️ ${x.message}` }); }
   finally {
     AG.busy = false; $("ag-send").disabled = false; renderAgent();
@@ -1035,30 +1036,46 @@ function speakDevice(i, parts, bn) {
   });
 }
 function endSpeak(i) { if (V.speaking === i) { V.speaking = null; if (!$("v-agent").hidden) renderAgent(); } }
-async function speakServer(i, parts, token) {
-  // Sound starts fast: the first chunk is one short sentence (about 1 to 2 seconds to make), and the chunks grow
-  // (160, 350, then 650 characters) so each next one is ready before the one playing ends. Two are fetched ahead.
-  const LIM = [160, 350, 650], chunks = [];
-  const cut = (t, n) => { if (t.length <= n) return [t]; const k = Math.max(t.lastIndexOf(", ", n), t.lastIndexOf("، ", n), t.lastIndexOf(" ", n)); const at = k > n / 3 ? k + 1 : n; return [t.slice(0, at).trim(), ...cut(t.slice(at).trim(), 650)]; };
-  const lim = (j) => LIM[Math.min(j, LIM.length - 1)];
+// Answers become chunks that grow (160, 350, then 650 characters): the first is one short sentence, so sound starts
+// as soon as possible, and each next chunk is ready before the one playing ends.
+function voiceChunks(parts) {
+  const LIM = [160, 350, 650], chunks = [], lim = (j) => LIM[Math.min(j, LIM.length - 1)];
+  const cut = (t, n) => { if (t.length <= n) return [t]; const k = Math.max(t.lastIndexOf(", ", n), t.lastIndexOf(" ", n)); const at = k > n / 3 ? k + 1 : n; return [t.slice(0, at).trim(), ...cut(t.slice(at).trim(), 650)]; };
   for (const p of parts) {
     const n = chunks.length; // the first chunk stays one sentence; later ones fill up to their limit
     if (n > 1 && (chunks[n - 1] + " " + p).length <= lim(n - 1)) chunks[n - 1] += " " + p;
     else chunks.push(...cut(p, lim(n)));
   }
-  const fetchChunk = async (t) => {
+  return chunks;
+}
+// Gemini audio by chunk text. The first two chunks of each new answer are made in the background as soon as it arrives,
+// so tapping 🔊 plays at once (Gemini needs about 5 seconds even for one sentence).
+const VOICE_CACHE = new Map();
+function voiceBlob(t) {
+  if (VOICE_CACHE.has(t)) return VOICE_CACHE.get(t);
+  const p = (async () => {
     const { data: { session } } = await sb.auth.getSession();
     const r = await fetch(`${SUPABASE_URL}/functions/v1/speak`, { method: "POST", headers: { "content-type": "application/json", apikey: SUPABASE_KEY, authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ text: t }) });
     if (!r.ok) throw new Error("tts " + r.status);
-    return URL.createObjectURL(await r.blob());
-  };
-  const got = [];
-  const want = (k) => { if (k < chunks.length && !got[k]) { got[k] = fetchChunk(chunks[k]); got[k].catch(() => {}); } };
+    return await r.blob();
+  })();
+  p.catch(() => VOICE_CACHE.delete(t)); // a failed chunk is asked for again next time
+  VOICE_CACHE.set(t, p);
+  if (VOICE_CACHE.size > 40) VOICE_CACHE.delete(VOICE_CACHE.keys().next().value);
+  return p;
+}
+function prefetchVoice(text) {
+  if (!SERVER_VOICE || Date.now() < (V.serverOffUntil || 0) || !text) return;
+  const bn = /[ঀ-৿]/.test(text), chunks = voiceChunks(speakable(text, bn));
+  chunks.slice(0, 2).forEach((c) => voiceBlob(c).catch(() => {}));
+}
+async function speakServer(i, parts, token) {
+  const chunks = voiceChunks(parts), want = (k) => { if (k < chunks.length) voiceBlob(chunks[k]).catch(() => {}); };
   want(0); want(1);
   for (let k = 0; k < chunks.length; k++) {
-    const url = await got[k];
-    if (AUD.token !== token) { URL.revokeObjectURL(url); return true; }
-    AUD.urls.push(url); want(k + 1); want(k + 2);
+    const blob = await voiceBlob(chunks[k]);
+    if (AUD.token !== token) return true;
+    const url = URL.createObjectURL(blob); AUD.urls.push(url); want(k + 1); want(k + 2);
     await new Promise((res, rej) => { const a = new Audio(url); AUD.el = a; a.onended = res; a.onerror = () => rej(new Error("play")); a.play().catch(rej); });
     if (AUD.token !== token) return true;
   }
