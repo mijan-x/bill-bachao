@@ -1036,11 +1036,15 @@ function speakDevice(i, parts, bn) {
 }
 function endSpeak(i) { if (V.speaking === i) { V.speaking = null; if (!$("v-agent").hidden) renderAgent(); } }
 async function speakServer(i, parts, token) {
-  // First chunk is one short sentence so sound starts quickly; the rest are grouped up to about 300 characters.
-  const chunks = [];
+  // Sound starts fast: the first chunk is one short sentence (about 1 to 2 seconds to make), and the chunks grow
+  // (160, 350, then 650 characters) so each next one is ready before the one playing ends. Two are fetched ahead.
+  const LIM = [160, 350, 650], chunks = [];
+  const cut = (t, n) => { if (t.length <= n) return [t]; const k = Math.max(t.lastIndexOf(", ", n), t.lastIndexOf("، ", n), t.lastIndexOf(" ", n)); const at = k > n / 3 ? k + 1 : n; return [t.slice(0, at).trim(), ...cut(t.slice(at).trim(), 650)]; };
+  const lim = (j) => LIM[Math.min(j, LIM.length - 1)];
   for (const p of parts) {
-    const max = 650; // one request per answer where it fits: the speech service has a small free quota
-    if (chunks.length && (chunks[chunks.length - 1] + " " + p).length <= max) chunks[chunks.length - 1] += " " + p; else chunks.push(p.slice(0, 650));
+    const n = chunks.length; // the first chunk stays one sentence; later ones fill up to their limit
+    if (n > 1 && (chunks[n - 1] + " " + p).length <= lim(n - 1)) chunks[n - 1] += " " + p;
+    else chunks.push(...cut(p, lim(n)));
   }
   const fetchChunk = async (t) => {
     const { data: { session } } = await sb.auth.getSession();
@@ -1048,12 +1052,13 @@ async function speakServer(i, parts, token) {
     if (!r.ok) throw new Error("tts " + r.status);
     return URL.createObjectURL(await r.blob());
   };
-  let next = fetchChunk(chunks[0]);
+  const got = [];
+  const want = (k) => { if (k < chunks.length && !got[k]) { got[k] = fetchChunk(chunks[k]); got[k].catch(() => {}); } };
+  want(0); want(1);
   for (let k = 0; k < chunks.length; k++) {
-    const url = await next;
+    const url = await got[k];
     if (AUD.token !== token) { URL.revokeObjectURL(url); return true; }
-    AUD.urls.push(url);
-    if (k + 1 < chunks.length) { next = fetchChunk(chunks[k + 1]); next.catch(() => {}); }
+    AUD.urls.push(url); want(k + 1); want(k + 2);
     await new Promise((res, rej) => { const a = new Audio(url); AUD.el = a; a.onended = res; a.onerror = () => rej(new Error("play")); a.play().catch(rej); });
     if (AUD.token !== token) return true;
   }
