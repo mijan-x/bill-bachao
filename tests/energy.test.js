@@ -394,3 +394,25 @@ test("solarAssumptionsFromRow reads the database row; rows without the newer col
   const b = E.solarAssumptionsFromRow({ ...row, export_share: "1", incentive_needs_battery: false, loan: { rate: 0.05, years: 8, grace_years: 0 } });
   assert.equal(b.exportShare, 1); assert.equal(b.incentiveNeedsBattery, false); assert.deepEqual(b.loan, { rate: 0.05, years: 8, graceYears: 0 });
 });
+
+// Exact home bills for a 1 kW sanctioned load. The expected figures are the published sample rows of a
+// third-party calculator (ebill.info.bd, June 2026 BERC tariff); our engine matches them to the paisa.
+// Bill = (energy + Tk 42 x kW) x 1.05. Meter rent is not included.
+test("home bill: published sample rows at 1 kW match to the paisa", () => {
+  const rows = [[50, 231.5, 287.18], [75, 394.5, 458.33], [200, 1457, 1573.95], [300, 2367, 2529.45], [400, 3329, 3539.55], [600, 6331, 6691.65]];
+  for (const [u, energy, total] of rows) {
+    const b = E.bill("home", u, { kw: 1 });
+    assert.equal(b.energy, energy, `energy at ${u}`);
+    assert.equal(b.total, total, `total at ${u}`);
+  }
+});
+test("home bill: the lifeline rate ends at 51 units and all 51 units are priced from the 5.26 slab", () => {
+  assert.equal(E.bill("home", 50, { kw: 0 }).energy, 231.5);
+  assert.equal(E.bill("home", 51, { kw: 0 }).energy, 268.26);
+});
+test("home bill without a sanctioned load has no demand charge; 2 kW adds Tk 84 before VAT", () => {
+  assert.equal(E.bill("home", 100, { kw: 0 }).demand, 0);
+  const b = E.bill("home", 100, { kw: 2 });
+  assert.equal(b.demand, 84);
+  assert.equal(b.total, 725.55); // (607 + 84) x 1.05
+});

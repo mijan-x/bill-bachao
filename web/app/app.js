@@ -17,11 +17,13 @@ const catL = (c) => (isBn() ? T(c) : CAT_LABEL[c]);
 // Scope: households first; shops are in beta; industry and agriculture come later, after their rates are checked.
 const SCOPE_PILL = { business: "Beta", industry: "Rough estimate · coming soon", agriculture: "Rough estimate · coming soon" };
 // One line under every bill figure: it is an estimate, and which official order the rates come from and from when.
-function rateNote(cat) {
+function rateNote(cat, kw) {
   const t = S.tariffs[cat];
   const row = (S.tariffRows || []).filter((r) => r.category === cat).sort((x, y) => (x.effective_from < y.effective_from ? 1 : -1))[0];
   if (!t || !t.verified || !row) return T("ⓘ A rough estimate, not your official bill. These rates are not yet checked against an official order.");
-  return `<span title="${esc(row.source || "")}">${T("ⓘ An estimate, not your official bill. Rates follow the BERC order effective {d}. Check your real bill for the exact amount.", { d: fmtDate(row.effective_from) })}</span>`;
+  // A home bill also has a demand charge (Tk 42 per kW of sanctioned load); without the load the estimate leaves it out.
+  const extra = cat === "home" ? " " + (+kw > 0 ? T("Meter rent is not included.") : T("Demand charge (Tk 42 per kW of sanctioned load, printed on your bill) is not included until you add your sanctioned load. Meter rent is not included.")) : "";
+  return `<span title="${esc(row.source || "")}">${T("ⓘ An estimate, not your official bill. Rates follow the BERC order effective {d}. Check your real bill for the exact amount.", { d: fmtDate(row.effective_from) })}${esc(extra)}</span>`;
 }
 // The app's default meter names follow the language; names the user typed stay as typed.
 const ml = (label) => (label === "Home meter" || label === "Shop meter" ? T(label) : label);
@@ -370,7 +372,7 @@ function meterCard(m) {
     : `<div class="stats"><div class="stat"><b>${n1(x.day)}</b><span>${T("kWh a day (estimate)")}</span></div><div class="stat"><b>${n0(x.month)}</b><span>${T("kWh a month")}</span></div><div class="stat"><b>${digits(x.evening)}%</b><span>${T("evening use")}</span></div></div>`;
   const idea = x.idea ? `<div class="note blue">💡 <span><b>${T("Easiest saving:")}</b> ${T("run your {x} one hour less a day. That could save about {k} kWh a day, or Tk {t} a month.", { x: esc(appl(x.idea.name)), k: kwhS(x.idea.dailyKwhSaved), t: n0(x.idea.monthlyTkSaved) })}</span></div>` : "";
   const where = x.list.length ? `<div class="card"><h2>${T("Where {m}'s electricity goes", { m: esc(ml(m.label)) })}</h2>${donut(x.shares, x.month)}</div>` : "";
-  return `<div class="card meter-card">${head}${main}${stats}${x.list.length ? `<p class="hint">${rateNote(m.category)}</p>` : ""}${idea}<div class="cardrow"><button class="btn" type="button" data-read="${m.id}">${T("📷 Read meter")}</button><button class="btn ghost" type="button" data-edit="${m.id}">${T("Edit meter")}</button></div></div>${where}`;
+  return `<div class="card meter-card">${head}${main}${stats}${x.list.length ? `<p class="hint">${rateNote(m.category, m.sanctioned_kw)}</p>` : ""}${idea}<div class="cardrow"><button class="btn" type="button" data-read="${m.id}">${T("📷 Read meter")}</button><button class="btn ghost" type="button" data-edit="${m.id}">${T("Edit meter")}</button></div></div>${where}`;
 }
 
 // ---------------------------------------------------------------- weather and evening challenge
@@ -520,7 +522,7 @@ function renderEstimate() {
   const b = E.bill(d.category, month, { kw: +d.kw || 0 }, S.tariffs);
   $("m-est").innerHTML = `<span class="eyebrow">${T("Estimated usage")}</span><div class="big"><b style="font-size:34px">${T("{n} kWh/day", { n: n1(day) })}</b><span class="unit">${T("about {n} kWh a month", { n: n0(month) })}</span></div>
     <div class="row"><span>${T("Estimated monthly bill")}</span><b>${T("Tk {n}", { n: n0(b.total) })}</b></div>
-    <div class="hint">${rateNote(d.category)}</div>`;
+    <div class="hint">${rateNote(d.category, d.kw)}</div>`;
 }
 
 document.querySelectorAll("[data-billing]").forEach((b) => b.addEventListener("click", () => { S.editing.billing = b.dataset.billing; renderEditor(); }));

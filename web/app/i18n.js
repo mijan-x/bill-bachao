@@ -253,6 +253,8 @@ const BN = {
   "Meter name": "মিটারের নাম", "Home meter": "বাসার মিটার", "Shop meter": "দোকানের মিটার", "Billing": "বিলিং", "Prepaid": "প্রিপেইড", "Postpaid": "পোস্টপেইড",
   "🏪 Business · beta": "🏪 ব্যবসা · বেটা", "🏭 Industry · coming soon": "🏭 শিল্প · শীঘ্রই আসছে", "🌾 Agriculture · coming soon": "🌾 কৃষি · শীঘ্রই আসছে", "Coming soon": "শীঘ্রই আসছে",
   "Beta": "বেটা", "Rough estimate · coming soon": "মোটামুটি অনুমান · শীঘ্রই আসছে",
+  "Meter rent is not included.": "মিটার ভাড়া ধরা হয়নি।",
+  "Demand charge (Tk 42 per kW of sanctioned load, printed on your bill) is not included until you add your sanctioned load. Meter rent is not included.": "ডিমান্ড চার্জ (অনুমোদিত লোডের প্রতি কিলোওয়াটে ৪২ টাকা, আপনার বিলে ছাপা থাকে) ধরা হয়নি; আপনার অনুমোদিত লোড যোগ করলে ধরা হবে। মিটার ভাড়াও ধরা হয়নি।",
   "ⓘ An estimate, not your official bill. Rates follow the BERC order effective {d}. Check your real bill for the exact amount.": "ⓘ এটি অনুমান, আপনার আসল বিল নয়। রেট {d} থেকে কার্যকর বিইআরসি আদেশ অনুযায়ী। সঠিক অঙ্ক আপনার আসল বিলে দেখুন।",
   "ⓘ A rough estimate, not your official bill. These rates are not yet checked against an official order.": "ⓘ মোটামুটি অনুমান, আপনার আসল বিল নয়। এই রেট এখনো সরকারি আদেশের সাথে মেলানো হয়নি।",
   "Category": "ধরন", "🏠 Home": "🏠 বাসা", "🏪 Business": "🏪 ব্যবসা", "🏭 Industry": "🏭 শিল্প", "🌾 Agriculture": "🌾 কৃষি",

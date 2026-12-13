@@ -15,7 +15,7 @@ An AI energy assistant for electricity users in Bangladesh. It reads your meter 
 ![Finalist](https://img.shields.io/badge/International%20AI%20Builders%20Congress%202026-Finalist-2ee67a?labelColor=0a1226)
 ![Track](https://img.shields.io/badge/Track-ClimateSphere%20AI%20%C2%B7%20Energy%20Brain-5fd7ee?labelColor=0a1226)
 ![Team](https://img.shields.io/badge/Team-JU__Segfault-5fd7ee?labelColor=0a1226)
-![Tests](https://img.shields.io/badge/tests-65%20JS%20%2B%2018%20Python%20passing-2ee67a?labelColor=0a1226)
+![Tests](https://img.shields.io/badge/tests-68%20JS%20%2B%2018%20Python%20passing-2ee67a?labelColor=0a1226)
 
 [Live app](https://bill-bachao-navy.vercel.app) &nbsp;|&nbsp; [Features](#key-features) &nbsp;|&nbsp; [Screenshots](#product-showcase) &nbsp;|&nbsp; [Architecture](#system-architecture) &nbsp;|&nbsp; [AI engineering](#ai-engineering) &nbsp;|&nbsp; [Real vs estimated](#real-vs-estimated-data) &nbsp;|&nbsp; [Run it](#getting-started) &nbsp;|&nbsp; [Team](#team-ju_segfault)
 
@@ -360,12 +360,13 @@ Every figure in the app is an **estimate, not your official bill**. The app says
 | Business (shop) tariff: Tk 15.36 flat, or Tk 18.43 peak and Tk 13.82 off-peak | Sourced from press reports of the same order. Offered as **beta**. |
 | Agriculture (irrigation) tariff: Tk 6.04 | Sourced from press reports; shown as **coming soon**, rough estimate only. |
 | Industry tariff | **Placeholder** (Tk 9.5 and Tk 12 in code), marked unverified. Published sources disagree on the small-industry rate. Shown as coming soon. |
-| Demand charges (Tk 42 per kW homes and farms, Tk 90 shops) | From a published tariff list. Check against a real bill. |
+| Demand charges (Tk 42 per kW homes and farms, Tk 90 shops) and meter rent | Home Tk 42 per kW of sanctioned load is confirmed by press reports of DPDC's rules; the others are from a published tariff list. The app leaves the demand charge out until the user adds a sanctioned load, and **meter rent (Tk 40 for a single-phase company meter, per DPDC) is not included yet**. Check against a real bill. |
 | Evening peak 7 to 11 PM | From IEEFA, in the knowledge base |
 | Solar: sun hours (about 4.5 kWh/m² a day) | Sourced |
 | Solar: cost (Tk 25,000 fixed + Tk 48,000 per kW; LiFePO4 battery Tk 20,000 per kWh) | **Shop prices from December 2026, not installer quotes.** The app says so. |
 | Solar: Tk 10.50 export price | Sourced from news reports and the government notice. Counted only with a battery by default; 10% of each payout is kept by the distribution company. After the scheme, leftover units are counted at the bulk rate of Tk 8.39, an **assumption**. |
 | Solar loan (up to 6% a year, 10 years, 1 year grace) | Sourced from the government's solar loan fund announcement (Sep 2026). Treating the grace year as interest-only is an **assumption**. |
+| Home bill formula | (energy at the slab rates + Tk 42 per kW) × 1.05. At 1 kW our engine matches six sample bills (50, 75, 200, 300, 400, 600 units) of a third-party calculator to the paisa; pinned in `tests/energy.test.js`. |
 | Weather | Real forecast data from Open-Meteo, cached 3 hours. |
 | Meter OCR | Tested on **2 photos of real meters and 1 DPDC bill**. A small test: more meters, lighting and angles are still to be tested. |
 | Energy agent | Tested in English and Bangla against hand-checked engine figures. Not a large evaluation. |
@@ -388,7 +389,7 @@ npx serve web/app
 **Tests**
 
 ```bash
-node --test tests/logic.test.js tests/energy.test.js     # 65 JavaScript tests
+node --test tests/logic.test.js tests/energy.test.js     # 68 JavaScript tests
 
 python -m venv .venv && source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r api/requirements.txt -r mcp/requirements.txt pytest
@@ -415,7 +416,7 @@ pytest -q                                                # 18 Python tests
 | Prototype logic, `tests/logic.test.js` | `node --test tests/logic.test.js` | Home tariff slabs, VAT and demand charge, the first prototype's twin and its safety rules (for example no challenge in dangerous heat), and that Python and JavaScript agree (412 units gives Tk 3,684.58). |
 | Python, `tests/test_*.py` | `pytest -q` | The first prototype's tariff, twin and Slab Guard maths, its FastAPI endpoints (including the refusal to guess a meter reading without a key) and its MCP server. |
 
-Current result: **65 JavaScript and 18 Python tests pass.** There are no automated end-to-end browser tests; the live app was checked by hand and with scripted sessions.
+Current result: **68 JavaScript and 18 Python tests pass.** There are no automated end-to-end browser tests; the live app was checked by hand and with scripted sessions.
 
 ---
 
