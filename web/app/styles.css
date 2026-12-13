@@ -162,6 +162,7 @@ body:has(#app:not([hidden])){display:block}
 .note.amber{background:rgba(245,158,11,.12)}
 .note.blue{background:rgba(37,99,235,.08)}
 .note.red{background:rgba(229,72,77,.10)}
+.note.green{background:rgba(14,159,110,.10)}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .stat{background:var(--bg-elevated);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
 .stat b{font-size:18px;letter-spacing:-.01em;overflow-wrap:anywhere}
@@ -248,28 +249,21 @@ body:has(#app:not([hidden])){display:block}
 .inline-sel select{width:auto;padding:10px 14px}
 .solar-grid{display:flex;flex-direction:column;gap:18px;max-width:880px}
 .solar-grid>*{min-width:0}
-.sol-opts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.sol-opts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .sol-opt{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;padding:16px;border-radius:20px;border:1.5px solid var(--border);background:var(--bg-surface);color:var(--text);font:inherit;cursor:pointer;transition:border-color .15s,transform .15s}
 .sol-opt:hover{border-color:var(--green);transform:translateY(-1px)}
 .sol-opt.on{border-color:var(--green);background:color-mix(in srgb,var(--green) 10%,var(--bg-surface))}
 .sol-opt b{font-size:16px}
-.sol-opt span:last-child{font-size:13px;color:var(--text-2)}
 .sol-ic{font-size:28px;line-height:1}
-@media (max-width:640px){.sol-opts{grid-template-columns:1fr;gap:8px}.sol-opt{display:grid;grid-template-columns:auto 1fr;column-gap:12px;row-gap:2px;padding:12px 14px;align-items:center}.sol-opt .sol-ic{grid-row:span 2;font-size:26px}}
-.sol-kit{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-@media (max-width:520px){.sol-kit{grid-template-columns:1fr}}
-.sol-kit>div{display:flex;flex-direction:column;gap:4px;padding:14px;border:1px solid var(--border);border-radius:16px}
-.sol-kit>div>span{font-size:24px}
-.sol-kit small{color:var(--text-2);font-size:12px}
+@media (max-width:640px){.sol-opts{grid-template-columns:1fr 1fr;gap:8px}.sol-opt{flex-direction:row;align-items:center;gap:8px;padding:12px}.sol-opt .sol-ic{font-size:22px}.sol-opt b{font-size:14px}}
+.sol-custom{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:520px){.sol-custom{grid-template-columns:1fr}}
 .mini .tot{border-top:1px solid var(--border);padding-top:8px;font-weight:700}
 label.sl{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px 10px}
 label.sl b{color:var(--text);font-size:14px}
 label.sl input{grid-column:1/-1;width:100%;accent-color:var(--green);padding:0}
 label.chk{flex-direction:row;align-items:flex-start;gap:10px;font-weight:400}
 label.chk input{width:auto;margin-top:2px;accent-color:var(--green)}
-.cash{width:100%;height:auto;display:block}
-.years.mon{position:relative}
-.years.mon i{position:absolute;left:0;right:0;height:0;border-top:2px dashed var(--amber)}
 .mini div{gap:12px}.mini b{text-align:right}
 .sol-hero{border:1.5px solid var(--green)}
 .sol-hero .big b{font-size:clamp(40px,9vw,64px);color:var(--green);white-space:nowrap}
@@ -283,8 +277,6 @@ label.chk input{width:auto;margin-top:2px;accent-color:var(--green)}
 .years{display:flex;align-items:flex-end;gap:6px;height:150px;border-bottom:1px solid var(--border);padding-bottom:2px}
 .years div{flex:1;border-radius:6px 6px 0 0;background:#93B4F5;min-height:3px}
 .years div.paid{background:var(--green)}
-.yl{display:flex;gap:6px;font-size:11px;color:var(--muted)}
-.yl span{flex:1;text-align:center}
 .src{font-size:11px;color:var(--text-2);line-height:1.5}
 
 /* ---------- energy agent ---------- */
@@ -349,3 +341,4 @@ label.chk input{width:auto;margin-top:2px;accent-color:var(--green)}
 .btn.danger:disabled,#code-go:disabled{cursor:not-allowed}
 .danger-zone{border-color:rgba(220,38,38,.35)}
 #v-account .card+.card{margin-top:0}
+#sol-out{display:flex;flex-direction:column;gap:14px}

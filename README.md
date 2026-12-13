@@ -15,7 +15,7 @@ An AI energy assistant for electricity users in Bangladesh. It reads your meter 
 ![Finalist](https://img.shields.io/badge/International%20AI%20Builders%20Congress%202026-Finalist-2ee67a?labelColor=0a1226)
 ![Track](https://img.shields.io/badge/Track-ClimateSphere%20AI%20%C2%B7%20Energy%20Brain-5fd7ee?labelColor=0a1226)
 ![Team](https://img.shields.io/badge/Team-JU__Segfault-5fd7ee?labelColor=0a1226)
-![Tests](https://img.shields.io/badge/tests-75%20JS%20%2B%2024%20Python%20passing-2ee67a?labelColor=0a1226)
+![Tests](https://img.shields.io/badge/tests-76%20JS%20%2B%2024%20Python%20passing-2ee67a?labelColor=0a1226)
 
 [Live app](https://bill-bachao-navy.vercel.app) &nbsp;|&nbsp; [Features](#key-features) &nbsp;|&nbsp; [Screenshots](#product-showcase) &nbsp;|&nbsp; [Architecture](#system-architecture) &nbsp;|&nbsp; [AI engineering](#ai-engineering) &nbsp;|&nbsp; [Real vs estimated](#real-vs-estimated-data) &nbsp;|&nbsp; [Run it](#getting-started) &nbsp;|&nbsp; [Team](#team-ju_segfault)
 
@@ -69,7 +69,7 @@ Bill Bachao turns the meter and the household's own appliances into a plan.
 | Skip typing numbers | Photo of the meter becomes the reading (kWh, or the prepaid balance) |
 | Avoid the peak | A nightly 7 to 11 PM challenge built from your own appliances |
 | Decide with the weather | Forecast for your upazila turned into appliance tips, with a heat-safety rule |
-| Explore solar | Three battery-backed choices (cover all my units, cover my daytime use, start small), priced from in-stock listings on Bangladesh seller sites, with saving and payback |
+| Explore solar | Four battery-backed choices (cover all my units, cover my daytime use, start small, or a custom panel and battery size), priced from in-stock listings on Bangladesh seller sites, with the energy it makes a day and the monthly saving |
 | Ask in your own words | Energy agent in Bangla, English or Banglish, typed or spoken |
 
 **Scope, in order of priority:** homes first. Shops are in **beta**. Industry and agriculture are shown as **coming soon** and give only rough estimates. See [Real vs estimated data](#real-vs-estimated-data).
@@ -123,7 +123,7 @@ Actions from your own appliances that move use out of 7 to 11 PM, with a kWh tar
 <td valign="top">
 
 **7. Solar calculator**<br>
-Three choices, each a complete system with a battery: panels, battery, inverter, frames and cables, and installation at 4% of the equipment. Priced from a refreshable price book of Bangladesh seller listings.
+Three ready choices plus a custom size (pick the panels and the battery; the inverter is matched), each with a battery: shows the cost of each part, installation at 4% of the equipment, and the kWh it can make a day. Priced from a refreshable price book of Bangladesh seller listings.
 
 </td>
 <td valign="top">
@@ -207,7 +207,7 @@ flowchart LR
 5. **See consumption and the bill estimate**, with a warning before you cross into a dearer slab.
 6. **Get personal recommendations**: the easiest saving, weather tips, what-if.
 7. **Join tonight's peak-hour challenge.**
-8. **Explore solar**: pick cover all, daytime or start small; every system includes a battery.
+8. **Explore solar**: pick cover all, daytime, start small or a custom size; every system includes a battery.
 
 ---
 
@@ -391,7 +391,7 @@ npx serve web/app
 **Tests**
 
 ```bash
-node --test tests/logic.test.js tests/energy.test.js     # 75 JavaScript tests
+node --test tests/logic.test.js tests/energy.test.js     # 76 JavaScript tests
 
 python -m venv .venv && source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r api/requirements.txt -r mcp/requirements.txt pytest
@@ -428,7 +428,7 @@ A price changes only when a complete, in-stock, compatible listing is cheaper; a
 | Prototype logic, `tests/logic.test.js` | `node --test tests/logic.test.js` | Home tariff slabs, VAT and demand charge, the first prototype's twin and its safety rules (for example no challenge in dangerous heat), and that Python and JavaScript agree (412 units gives Tk 3,684.58). |
 | Python, `tests/test_*.py` | `pytest -q` | The first prototype's tariff, twin and Slab Guard maths, its FastAPI endpoints (including the refusal to guess a meter reading without a key), its MCP server, and the solar price-book rules (cheaper compatible in-stock listings only; unverifiable prices kept and flagged). |
 
-Current result: **75 JavaScript and 24 Python tests pass.** There are no automated end-to-end browser tests; the live app was checked by hand and with scripted sessions.
+Current result: **76 JavaScript and 24 Python tests pass.** There are no automated end-to-end browser tests; the live app was checked by hand and with scripted sessions.
 
 ---
 

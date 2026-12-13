@@ -357,6 +357,10 @@
       }
     }
     if (!sys) return null;
+    return priceSystem(option, sys, cfg, { needKw, perKwDay, target: option === "day" ? dayKwh * share : dayKwh });
+  }
+  // Costs of a chosen set of parts: equipment (battery, inverter, panels, frames and cables) and installation as a share of it.
+  function priceSystem(option, sys, cfg, { needKw = null, perKwDay, target = null }) {
     const pct = Math.max(0.03, Math.min(0.05, cfg.installPct == null ? 0.04 : +cfg.installPct));
     const other = Math.round((cfg.bosFixed ?? 3000) + (cfg.bosPerKw ?? 4000) * sys.kw);
     const parts = { battery: sys.battery.price, inverter: sys.inverter.price, panels: sys.panels * sys.panel.price, other };
@@ -364,16 +368,30 @@
     const installation = Math.round(equipment * pct);
     const dailyGen = sys.kw * perKwDay;
     return {
-      option, needKw: Math.round(needKw * 100) / 100, kw: sys.kw, panels: sys.panels, panelWatts: sys.panel.watts,
+      option, needKw: needKw == null ? null : Math.round(needKw * 100) / 100, kw: sys.kw, panels: sys.panels, panelWatts: sys.panel.watts,
       battery: { kwh: sys.battery.kwh, chemistry: sys.battery.chemistry, voltage: sys.battery.voltage, price: sys.battery.price, needsCheck: sys.battery.needsCheck },
       inverter: { kw: sys.inverter.kw, voltage: sys.inverter.voltage, price: sys.inverter.price, needsCheck: sys.inverter.needsCheck },
       parts, equipment, installPct: pct, installation, total: equipment + installation,
       needsCheck: sys.battery.needsCheck || sys.inverter.needsCheck || sys.panel.needsCheck,
-      // Whether the panels can make the units the option aims at (all units, or daytime units). Never promised.
-      meetsNeed: dailyGen >= (option === "day" ? dayKwh * share : dayKwh) * 0.95,
+      // Average energy the panels make in a day (kWh/day), and whether that reaches the option's aim. Never promised.
+      dailyKwh: Math.round(dailyGen * 10) / 10,
+      meetsNeed: target == null ? null : dailyGen >= target * 0.95,
       growRoomKw: Math.max(0, Math.round((sys.inverter.kw - sys.kw) * 100) / 100),
       checkedOn: [sys.battery.verifiedOn, sys.inverter.verifiedOn, sys.panel.verifiedOn].filter(Boolean).sort()[0] || null,
     };
+  }
+  // Custom size: the user picks how many panels and which battery (a priced battery, by kWh and chemistry); the app adds
+  // the cheapest inverter of the battery's voltage that can take the panels. { error: "inverter" } when none can.
+  function solarCustom(choice, rows, a, cfg = {}) {
+    const book = priceBook(rows), p = book.panels[0];
+    if (!book.batteries.length || !book.inverters.length || !p) return null;
+    const bat = book.batteries.filter(b => Math.abs(b.kwh - (+choice.batteryKwh)) < 1e-6 && (!choice.chemistry || b.chemistry === choice.chemistry))
+      .sort((x, y) => x.price - y.price)[0];
+    if (!bat) return { error: "battery" };
+    const n = Math.max(1, Math.round(+choice.panels || 1)), kw = (n * p.watts) / 1000;
+    const inv = book.inverters.find(v => v.voltage === bat.voltage && v.kw + 1e-9 >= kw);
+    if (!inv) return { error: "inverter", maxPanels: Math.floor((Math.max(0, ...book.inverters.filter(v => v.voltage === bat.voltage).map(v => v.kw)) * 1000) / p.watts) };
+    return priceSystem("custom", { battery: bat, inverter: inv, panel: p, panels: n, kw: Math.round(kw * 100) / 100 }, cfg, { perKwDay: a.sunHours * a.performanceRatio });
   }
   // A recommendation run through the year-by-year model: self-use with the battery (off-grid hybrid inverters do not
   // export), replacements at the real battery and inverter prices.
@@ -572,6 +590,6 @@
   }
 
   root.Energy = { TARIFFS, tariffsFromRows, daytimeShare, weatherTips, challengeActions, challengeTarget, streak, usageFromReadings, monthFromReadings, prepaidStatus, bill, marginalRate, dailyKwh, totalDailyKwh, monthlyKwh, shares, slabGuard,
-    costPerKwh, prepaidDaysLeft, recharge, lowBalance, whatIf, solarPlan, solarDesign, solarCompare, solarAssumptionsFromRow, loanPlan, solarLimits, kwForShare, KW_STEP, KW_MIN, seasonFactors, batterySpec, essentialLoadKw, backupHours, priceBook, solarRecommend, solarRecommendDesign };
+    costPerKwh, prepaidDaysLeft, recharge, lowBalance, whatIf, solarPlan, solarDesign, solarCompare, solarAssumptionsFromRow, loanPlan, solarLimits, kwForShare, KW_STEP, KW_MIN, seasonFactors, batterySpec, essentialLoadKw, backupHours, priceBook, solarRecommend, solarCustom, solarRecommendDesign };
   if (typeof module !== "undefined" && module.exports) module.exports = root.Energy;
 })(typeof window !== "undefined" ? window : globalThis);

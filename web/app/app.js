@@ -712,14 +712,14 @@ $("f-reading").addEventListener("submit", async (e) => {
 // ---------------------------------------------------------------- go solar
 // Three choices, each a complete battery-backed system priced from the solar_prices book (best verified offers from
 // Bangladesh sellers). The engine picks the parts (solarRecommend); this view only explains the result in plain words.
-const SOL = { opt: "cover" };
+const SOL = { opt: "cover", panels: 4, bat: "5.12:lfp" };
 const SOL_OPTS = [
-  { id: "cover", icon: "🏠", title: "Cover all my units", text: "Solar for the whole home, with a battery for the evening." },
-  { id: "day", icon: "☀️", title: "Cover my daytime use", text: "Panels sized for what you use while the sun is up." },
-  { id: "small", icon: "🌱", title: "Start small", text: "The lowest starting price. Add panels later." },
+  { id: "cover", icon: "🏠", title: "Cover all my units" },
+  { id: "day", icon: "☀️", title: "Cover my daytime use" },
+  { id: "small", icon: "🌱", title: "Start small" },
+  { id: "custom", icon: "🛠️", title: "Custom size" },
 ];
 const kwL = (k) => (Math.round(k * 100) / 100).toLocaleString(isBn() ? "bn-BD" : "en-US", { maximumFractionDigits: 2 });
-const lakh = (v) => (v >= 100000 ? T("Tk {n} lakh", { n: nf(v / 100000, 2) }) : T("Tk {n}", { n: n0(v) }));
 
 function openSolar() {
   if (!S.meters.length) return openEditor(null);
@@ -730,87 +730,78 @@ function openSolar() {
 }
 $("sol-meter").addEventListener("change", () => renderSolar());
 
-const svgCash = (cf, capex) => {
-  const W = 320, H = 130, P = 6, mn = Math.min(-capex, ...cf.map((c) => c.cum)), mx = Math.max(0, ...cf.map((c) => c.cum)), span = mx - mn || 1;
-  const X = (i) => P + (i / (cf.length)) * (W - 2 * P), Y = (v) => H - P - ((v - mn) / span) * (H - 2 * P);
-  const pts = [[0, -capex], ...cf.map((c) => [c.y, c.cum])].map(([i, v]) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(" ");
-  const marks = cf.filter((c) => c.repl > 0).map((c) => `<circle cx="${X(c.y).toFixed(1)}" cy="${Y(c.cum).toFixed(1)}" r="3.5" fill="var(--amber)"/>`).join("");
-  return `<svg viewBox="0 0 ${W} ${H}" class="cash" role="img" aria-label="${esc(T("Cumulative cash flow over 25 years"))}"><line x1="${P}" x2="${W - P}" y1="${Y(0).toFixed(1)}" y2="${Y(0).toFixed(1)}" stroke="var(--border)" stroke-dasharray="3 3"/><polyline points="${pts}" fill="none" stroke="var(--green)" stroke-width="2.5" stroke-linejoin="round"/>${marks}</svg>`;
-};
-
 function renderSolar() {
   const m = S.meters.find((x) => x.id === $("sol-meter").value), x = meterMath(m), A = S.solar;
   const cards = `<div class="sol-opts" role="radiogroup" aria-label="${esc(T("Solar options"))}">${SOL_OPTS.map((o) => `
     <button type="button" class="sol-opt${SOL.opt === o.id ? " on" : ""}" role="radio" aria-checked="${SOL.opt === o.id}" data-opt="${o.id}">
-      <span class="sol-ic" aria-hidden="true">${o.icon}</span><b>${T(o.title)}</b><span>${T(o.text)}</span></button>`).join("")}</div>
-    <p class="hint">🔋 ${T("Every system here comes with a battery, so you keep power in the evening and during load-shedding.")}</p>`;
+      <span class="sol-ic" aria-hidden="true">${o.icon}</span><b>${T(o.title)}</b></button>`).join("")}</div>`;
   let body = "";
   if (!A) body = `<div class="card"><p class="hint">${T("Solar assumptions are not loaded.")}</p></div>`;
   else if (!x.list.length) body = `<div class="card"><p class="hint">${T("Add appliances to this meter first.")}</p></div>`;
-  else body = solarResult(m, x);
+  else body = (SOL.opt === "custom" ? customControls() : "") + `<div id="sol-out">${solarResult(m, x)}</div>`;
   $("sol-body").innerHTML = cards + body;
   $("sol-body").querySelectorAll("[data-opt]").forEach((b) => b.addEventListener("click", () => { SOL.opt = b.dataset.opt; renderSolar(); }));
+  const redraw = () => { $("sol-out").innerHTML = solarResult(m, x); };
+  $("sc-panels")?.addEventListener("change", (e) => { SOL.panels = +e.target.value; redraw(); });
+  $("sc-bat")?.addEventListener("change", (e) => { SOL.bat = e.target.value; redraw(); });
+}
+
+// Custom size: how many panels and which battery. The inverter is picked to match.
+function customControls() {
+  const book = E.priceBook(S.solarPrices), p = book.panels[0];
+  if (!p || !book.batteries.length) return "";
+  const maxKw = Math.max(...book.inverters.map((v) => v.kw)), maxN = Math.max(1, Math.floor((maxKw * 1000) / p.watts));
+  const bats = [...new Map(book.batteries.map((b) => [`${b.kwh}:${b.chemistry}`, b])).values()];
+  if (!bats.some((b) => `${b.kwh}:${b.chemistry}` === SOL.bat)) SOL.bat = `${bats[0].kwh}:${bats[0].chemistry}`;
+  SOL.panels = Math.min(Math.max(1, SOL.panels), maxN);
+  return `<div class="card sol-custom">
+      <label>${T("Solar panels")}
+        <select id="sc-panels">${[...Array(maxN)].map((_, i) => { const n = i + 1; return `<option value="${n}"${n === SOL.panels ? " selected" : ""}>${T(n === 1 ? "{n} panel ({k} kW)" : "{n} panels ({k} kW)", { n: digits(n), k: kwL((n * p.watts) / 1000) })}</option>`; }).join("")}</select></label>
+      <label>${T("Battery")}
+        <select id="sc-bat">${bats.map((b) => { const v = `${b.kwh}:${b.chemistry}`; return `<option value="${v}"${v === SOL.bat ? " selected" : ""}>${T(b.chemistry === "lead" ? "Stores {k} units (lead-acid)" : "Stores {k} units (lithium)", { k: kwL(b.kwh) })}</option>`; }).join("")}</select></label>
+    </div>`;
 }
 
 function solarResult(m, x) {
-  const A = S.solar, a = E.solarAssumptionsFromRow(A);
+  const A = S.solar, a = E.solarAssumptionsFromRow(A), cfg = { installPct: A.install_pct, bosFixed: A.bos_fixed, bosPerKw: A.bos_per_kw };
   const inp = { monthKwh: x.actual ? x.actual.projected : x.month, category: m.category, daytimeShare: E.daytimeShare(x.list) ?? +A.daytime_share };
-  const r = E.solarRecommend(SOL.opt, inp, S.solarPrices, a, { installPct: A.install_pct, bosFixed: A.bos_fixed, bosPerKw: A.bos_per_kw });
-  if (!r) return `<div class="card"><p class="hint">${T("Solar prices are not available right now. Try again later.")}</p></div>`;
+  let r;
+  if (SOL.opt === "custom") {
+    const [kwh, chem] = SOL.bat.split(":");
+    r = E.solarCustom({ panels: SOL.panels, batteryKwh: +kwh, chemistry: chem }, S.solarPrices, a, cfg);
+    if (r?.error === "inverter") return `<div class="note amber">⚠️ <span>${T("No inverter we have prices for can run that many panels with this battery. Pick up to {n} panels, or a bigger battery.", { n: digits(r.maxPanels) })}</span></div>`;
+  } else r = E.solarRecommend(SOL.opt, inp, S.solarPrices, a, cfg);
+  if (!r || r.error) return `<div class="card"><p class="hint">${T("Solar prices are not available right now. Try again later.")}</p></div>`;
   const d = E.solarRecommendDesign(r, inp, a, S.tariffs), mo = d.monthly;
   const tk = (v) => (Math.round(v) < 0 ? "−" : "") + T("Tk {n}", { n: n0(Math.abs(v)) });
-  const hrs = E.backupHours(d.batteryUsableKwh, E.essentialLoadKw(x.list));
-  const opt = SOL_OPTS.find((o) => o.id === SOL.opt);
   const lead = r.battery.chemistry === "lead";
   const notes = [];
-  if (SOL.opt === "day") notes.push(T("This system is built mainly around what you use in daylight. The battery keeps some of it for the evening."));
-  if (SOL.opt === "small") notes.push(r.growRoomKw > 0 ? T("You can add up to {k} kW more panels later on the same inverter.", { k: kwL(r.growRoomKw) }) : T("A good first step. A bigger system later may need a larger inverter."));
-  if (SOL.opt !== "small" && !r.meetsNeed) notes.push(T("This is a careful, lower-cost size: it covers about {p}% of your units. Covering everything needs a bigger setup; ask an installer to check it.", { p: digits(d.coveragePct) }));
-  if (lead) notes.push(T("This battery is lead-acid: cheaper to buy, but it lasts about {y} years before it needs replacing.", { y: digits(a.batteryTypes?.lead?.lifeYears ?? 4) }));
-  if (d.paybackYears == null) notes.push(T("At today's prices this system does not pay for itself within {y} years. Its main value is backup power.", { y: digits(d.years) }));
+  if (SOL.opt === "cover" && !r.meetsNeed) notes.push(T("A careful, lower-cost size. Covering everything needs a bigger setup; ask an installer."));
+  if (lead) notes.push(T("Lead-acid batteries cost less but need replacing about every {y} years.", { y: digits(a.batteryTypes?.lead?.lifeYears ?? 4) }));
   return `
     <div class="card sol-hero">
-      <span class="eyebrow" style="text-transform:none;letter-spacing:.02em">${opt.icon} ${T(opt.title)}</span>
-      <div class="big"><b>${lakh(r.total)}</b></div>
+      <div class="big"><b>${tk(r.total)}</b></div>
       <p class="sub" style="margin:0">${T("total cost, installed (estimate)")}</p>
       <div class="metrics">
         <div class="stat"><b>${tk(mo.netTk)}</b><span>${T("could save a month")}</span></div>
         <div class="stat"><b>${digits(d.coveragePct)}%</b><span>${T("of your units from solar")}</span></div>
-        <div class="stat"><b>${d.paybackYears == null ? "—" : T("{y} yrs", { y: n1(d.paybackYears) })}</b><span>${T("payback")}</span></div>
-        <div class="stat"><b>${hrs > 0 ? T("{h} hrs", { h: n1(hrs) }) : "—"}</b><span>${T("backup for fans and lights")}</span></div>
-      </div>
-      <div class="cmp">
-        <div><b>${T("Now")}</b><span>${T("Monthly bill")}</span><b>${tk(mo.billBefore)}</b></div>
-        <div class="on"><b style="color:var(--green)">${T("☀️ With solar")}</b><span>${T("Monthly bill")}</span><b>${tk(mo.billAfter)}</b></div>
       </div>
     </div>
-    ${notes.length ? `<div class="note blue">💡 <span>${notes.map(esc).join(" ")}</span></div>` : ""}
-    <div class="card">
-      <h2>${T("What you get")}</h2>
-      <div class="sol-kit">
-        <div><span aria-hidden="true">☀️</span><b>${T(r.panels === 1 ? "{n} solar panel" : "{n} solar panels", { n: digits(r.panels) })}</b><small>${T("{k} kW in total", { k: kwL(r.kw) })}</small></div>
-        <div><span aria-hidden="true">🔋</span><b>${T(lead ? "Lead-acid battery" : "Lithium battery")}</b><small>${T("stores {k} units", { k: kwL(r.battery.kwh) })}</small></div>
-        <div><span aria-hidden="true">🔌</span><b>${T("Inverter")}</b><small>${T("runs up to {k} kW", { k: kwL(r.inverter.kw) })}</small></div>
-      </div>
-    </div>
+    <div class="note green">☀️ <span>${T("Your solar system can provide about {k} kWh of energy per day.", { k: n1(r.dailyKwh) })}</span></div>
+    ${notes.length ? `<p class="hint">${notes.map(esc).join(" ")}</p>` : ""}
     <div class="card">
       <h2>${T("What it costs")}</h2>
       <div class="mini">
-        <div><span>${T("Battery")}</span><b>${tk(r.parts.battery)}${r.battery.needsCheck ? " ⚠️" : ""}</b></div>
-        <div><span>${T("Inverter")}</span><b>${tk(r.parts.inverter)}${r.inverter.needsCheck ? " ⚠️" : ""}</b></div>
-        <div><span>${T("Solar panels")}</span><b>${tk(r.parts.panels)}</b></div>
+        <div><span>${T(r.panels === 1 ? "{n} solar panel" : "{n} solar panels", { n: digits(r.panels) })}</span><b>${tk(r.parts.panels)}</b></div>
+        <div><span>${T(lead ? "Lead-acid battery, {k} units" : "Lithium battery, {k} units", { k: kwL(r.battery.kwh) })}</span><b>${tk(r.parts.battery)}${r.battery.needsCheck ? " ⚠️" : ""}</b></div>
+        <div><span>${T("Inverter, {k} kW", { k: kwL(r.inverter.kw) })}</span><b>${tk(r.parts.inverter)}${r.inverter.needsCheck ? " ⚠️" : ""}</b></div>
         <div><span>${T("Frames, cables and safety switches")}</span><b>${tk(r.parts.other)}</b></div>
         <div><span>${T("Installation ({p}%)", { p: digits(Math.round(r.installPct * 100)) })}</span><b>${tk(r.installation)}</b></div>
         <div class="tot"><span>${T("Total")}</span><b>${tk(r.total)}</b></div>
       </div>
       ${r.needsCheck ? `<p class="hint">⚠️ ${T("Price to be confirmed: the seller could not be checked recently.")}</p>` : ""}
-    </div>
-    <div class="card">
-      <div class="row"><h2>${T("Money over {y} years", { y: digits(d.years) })}</h2><span class="pill green">${d.paybackYears == null ? "—" : T("Paid back in year {y}", { y: digits(Math.ceil(d.paybackYears)) })}</span></div>
-      ${svgCash(d.cashflow, d.loan.own)}
-      <p class="hint">${T("Green line: money saved after paying for the system. Amber dots: a new battery or inverter is bought that year.")}</p>
-    </div>
-    <p class="hint">${T("Prices from Bangladesh sellers, checked {d}. An estimate, not a quote: ask two installers before you buy.", { d: r.checkedOn ? fmtDate(r.checkedOn) : "—" })}</p>`;
+      <p class="hint">${T("Seller prices from {d}. Not a quote.", { d: r.checkedOn ? fmtDate(r.checkedOn) : "—" })}</p>
+    </div>`;
 }
 
 // ---------------------------------------------------------------- energy agent

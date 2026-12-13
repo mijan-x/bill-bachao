@@ -477,3 +477,16 @@ test("solar: replacements use the real battery and inverter prices", () => {
   assert.equal(r.battery.chemistry, "lead");
   assert.equal(y4.repl, r.parts.battery);
 });
+test("solar custom size: the user's panels and battery, a matching inverter, installation on top; too many panels is an error", () => {
+  const r = E.solarCustom({ panels: 4, batteryKwh: 5.12, chemistry: "lfp" }, BOOK, SA2);
+  assert.equal(r.panels, 4); assert.equal(r.battery.kwh, 5.12); assert.equal(r.inverter.voltage, 48);
+  assert.ok(r.inverter.kw >= r.kw);
+  assert.equal(r.parts.panels, 4 * 12617);
+  assert.equal(r.total, r.equipment + Math.round(r.equipment * 0.04));
+  assert.equal(r.dailyKwh, Math.round(r.kw * 4.5 * 0.75 * 10) / 10); // average kWh a day
+  const lead = E.solarCustom({ panels: 2, batteryKwh: 2.4, chemistry: "lead" }, BOOK, SA2);
+  assert.equal(lead.inverter.voltage, 12);
+  const big = E.solarCustom({ panels: 5, batteryKwh: 2.4, chemistry: "lead" }, BOOK, SA2); // 3.1 kW on a 1.6 kW 12 V inverter
+  assert.equal(big.error, "inverter"); assert.equal(big.maxPanels, 2);
+  assert.equal(E.solarCustom({ panels: 2, batteryKwh: 7 }, BOOK, SA2).error, "battery");
+});
