@@ -218,31 +218,56 @@
 
     <!-- Account -->
     <section id="v-account" hidden>
-      <div class="topline"><div><h1 class="h-page">Account</h1><p class="sub" id="a-sub" data-dyn></p></div></div>
-      <div class="card narrow">
+      <div class="topline"><div><h1 class="h-page">Account</h1></div></div>
+      <div class="acct">
+        <div class="card acct-head">
+          <span class="avatar lg" id="a-initial" aria-hidden="true" data-dyn></span>
+          <div><b id="a-name" data-dyn></b><p class="sub" id="a-sub" data-dyn></p></div>
+        </div>
+        <p class="hint" id="a-demo" hidden>This is a demo household. It stays on this device until you log out.</p>
+
+        <div class="card acct-sec">
+          <div class="row"><h2>My meters</h2><button class="btn ghost sm" data-go="meter-new" type="button">+ Add a meter</button></div>
+          <div class="acct-list" id="a-meters" data-dyn></div>
+        </div>
+
+        <div class="card acct-sec">
+          <h2>Security and data</h2>
+          <div class="acct-list">
+            <button class="acct-row" type="button" data-dlg="dlg-pw" id="row-pw"><span class="ic" aria-hidden="true">🔑</span><span class="tx"><b>Change password</b><small>Set a new password for this account</small></span><span class="chev" aria-hidden="true">›</span></button>
+            <button class="acct-row" type="button" data-dlg="dlg-code"><span class="ic" aria-hidden="true">🛟</span><span class="tx"><b>Recovery code</b><small>Make a new code to reset a forgotten password</small></span><span class="chev" aria-hidden="true">›</span></button>
+            <button class="acct-row danger" type="button" data-dlg="dlg-del"><span class="ic" aria-hidden="true">🗑️</span><span class="tx"><b>Delete my data</b><small>Remove your account and everything in it</small></span><span class="chev" aria-hidden="true">›</span></button>
+          </div>
+        </div>
+        <button class="btn ghost" id="h-out" type="button">Log out of this device</button>
+      </div>
+
+      <dialog id="dlg-pw" class="dlg" aria-labelledby="dlg-pw-t">
         <form id="f-pw" class="stack" novalidate>
-          <h2>Change password</h2>
+          <div class="dlg-head"><h2 id="dlg-pw-t">Change password</h2><button class="x" type="button" data-close aria-label="Close">✕</button></div>
           <label>New password<span class="pw"><input id="p-new" type="password" autocomplete="new-password" minlength="8" maxlength="72" required><button type="button" class="eye" data-for="p-new" data-dyn>Show</button></span></label>
           <div class="err" id="p-err" role="alert" data-dyn></div><div class="ok" id="p-ok" data-dyn></div>
-          <button class="btn ghost" id="p-btn" type="submit">Save new password</button>
+          <button class="btn" id="p-btn" type="submit">Save new password</button>
         </form>
-        <p class="hint" id="a-demo" hidden>This is a demo household. It stays on this device until you log out.</p>
-        <button class="link" id="h-out" type="button">Log out of this device</button>
-      </div>
-      <div class="card narrow stack">
-        <h2>Recovery code</h2>
-        <p class="hint">The code resets your password if you forget it. Making a new one stops the old one from working.</p>
-        <div class="rcode" id="a-code" hidden data-dyn></div>
-        <div class="ok" id="a-code-ok" data-dyn></div><div class="err" id="a-code-err" role="alert" data-dyn></div>
-        <button class="btn ghost" id="a-code-btn" type="button">Make a new recovery code</button>
-      </div>
-      <div class="card narrow stack danger-zone">
-        <h2>Delete my data</h2>
-        <p class="hint">Deletes your account, meters, appliances, readings, recharges and challenge history from Bill Bachao. This cannot be undone.</p>
-        <label>Type your username to confirm<input id="d-confirm" autocapitalize="off" autocomplete="off" maxlength="24"></label>
-        <div class="err" id="d-err" role="alert" data-dyn></div>
-        <button class="btn danger" id="d-btn" type="button" disabled>Delete my account and data</button>
-      </div>
+      </dialog>
+      <dialog id="dlg-code" class="dlg" aria-labelledby="dlg-code-t">
+        <div class="stack">
+          <div class="dlg-head"><h2 id="dlg-code-t">Recovery code</h2><button class="x" type="button" data-close aria-label="Close">✕</button></div>
+          <p class="hint">The code resets your password if you forget it. Making a new one stops the old one from working.</p>
+          <div class="rcode" id="a-code" hidden data-dyn></div>
+          <div class="ok" id="a-code-ok" data-dyn></div><div class="err" id="a-code-err" role="alert" data-dyn></div>
+          <button class="btn" id="a-code-btn" type="button">Make a new recovery code</button>
+        </div>
+      </dialog>
+      <dialog id="dlg-del" class="dlg danger-zone" aria-labelledby="dlg-del-t">
+        <div class="stack">
+          <div class="dlg-head"><h2 id="dlg-del-t">Delete my data</h2><button class="x" type="button" data-close aria-label="Close">✕</button></div>
+          <p class="hint">Deletes your account, meters, appliances, readings, recharges and challenge history from Bill Bachao. This cannot be undone.</p>
+          <label>Type your username to confirm<input id="d-confirm" autocapitalize="off" autocomplete="off" maxlength="24"></label>
+          <div class="err" id="d-err" role="alert" data-dyn></div>
+          <button class="btn danger" id="d-btn" type="button" disabled>Delete my account and data</button>
+        </div>
+      </dialog>
     </section>
     <p class="muted center" id="status" data-dyn></p>
   </main>

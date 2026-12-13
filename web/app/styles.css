@@ -342,3 +342,33 @@ label.chk input{width:auto;margin-top:2px;accent-color:var(--green)}
 .danger-zone{border-color:rgba(220,38,38,.35)}
 #v-account .card+.card{margin-top:0}
 #sol-out{display:flex;flex-direction:column;gap:14px}
+/* Account: profile header, meters, settings rows that open dialogs */
+.acct{display:flex;flex-direction:column;gap:16px;max-width:620px}
+.acct-head{flex-direction:row;align-items:center;gap:14px}
+.acct-head .avatar.lg{width:56px;height:56px;border-radius:50%;background:rgba(37,99,235,.14);color:var(--blue);font-weight:800;font-size:22px;display:grid;place-items:center;flex:none}
+.acct-head b{font-size:18px}
+.acct-head .sub{margin:2px 0 0}
+.acct-sec{gap:10px}
+.acct-sec .row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.acct-list{display:flex;flex-direction:column;border:1px solid var(--border);border-radius:18px;overflow:hidden}
+.acct-row,.acct-meter{display:flex;align-items:center;gap:12px;padding:14px 16px;background:none;border:0;border-bottom:1px solid var(--border);color:var(--text);font:inherit;text-align:left;width:100%}
+.acct-list>:last-child{border-bottom:0}
+.acct-row{cursor:pointer;transition:background .15s}
+.acct-row:hover,.acct-row:focus-visible{background:var(--bg-elevated)}
+.acct-row .ic,.acct-meter .ic{width:38px;height:38px;border-radius:12px;background:var(--bg-elevated);display:grid;place-items:center;font-size:18px;flex:none}
+.acct-row .tx,.acct-meter .tx{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.acct-row small,.acct-meter small{color:var(--text-2);font-size:12px}
+.acct-row .chev{font-size:22px;color:var(--muted);line-height:1}
+.acct-row.danger b{color:var(--danger)}
+.acct-row.danger .ic{background:rgba(229,72,77,.10)}
+.acct-meter .acts{display:flex;flex-direction:row;gap:8px;flex:none}
+.btn.sm{width:auto;padding:9px 14px;font-size:13px;border-radius:12px}
+@media (max-width:520px){.acct-meter{flex-wrap:wrap}.acct-meter .acts{width:100%}.acct-meter .acts .btn{flex:1}}
+#h-out{align-self:flex-start;width:auto;padding:11px 18px;font-size:14px}
+dialog.dlg{border:1px solid var(--border);border-radius:24px;padding:22px 20px;background:var(--bg-surface);color:var(--text);width:min(440px,calc(100vw - 32px));box-shadow:0 24px 60px rgba(0,0,0,.25)}
+dialog.dlg::backdrop{background:rgba(10,15,30,.55);backdrop-filter:blur(2px)}
+dialog.dlg.danger-zone{border-color:rgba(220,38,38,.45)}
+.dlg-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.dlg-head h2{margin:0}
+.dlg .x{background:var(--bg-elevated);border:0;border-radius:50%;width:34px;height:34px;color:var(--text-2);font-size:14px;cursor:pointer;flex:none}
+.acct-meter small::first-letter{text-transform:uppercase}

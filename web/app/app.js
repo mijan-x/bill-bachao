@@ -238,7 +238,7 @@ $("d-btn").addEventListener("click", async () => {
   try {
     await callAccount({ action: "delete", confirm: $("d-confirm").value });
     await sb.auth.signOut({ scope: "local" });
-    S.meters = []; S.profile = null; AG.msgs = []; stopSpeaking();
+    S.meters = []; S.profile = null; AG.msgs = []; stopSpeaking(); $("dlg-del").close();
     $("d-confirm").value = ""; $("a-code").hidden = true; $("a-code").textContent = "";
     showAuth("v-signup"); $("s-err").textContent = T("Your account and all its data were deleted.");
   } catch (x) { $("d-err").textContent = x.message; $("d-btn").disabled = false; }
@@ -370,7 +370,7 @@ function meterCard(m) {
     : `<div class="stats"><div class="stat"><b>${n1(x.day)}</b><span>${T("kWh a day (estimate)")}</span></div><div class="stat"><b>${n0(x.month)}</b><span>${T("kWh a month")}</span></div><div class="stat"><b>${digits(x.evening)}%</b><span>${T("evening use")}</span></div></div>`;
   const idea = x.idea ? `<div class="note blue">💡 <span><b>${T("Easiest saving:")}</b> ${T("use the {x} 1 hour less a day to save about Tk {t} a month.", { x: esc(appl(x.idea.name)), t: n0(x.idea.monthlyTkSaved) })}</span></div>` : "";
   const where = x.list.length ? `<div class="card"><h2>${T("Where {m}'s electricity goes", { m: esc(ml(m.label)) })}</h2>${donut(x.shares, x.month)}</div>` : "";
-  return `<div class="card meter-card">${head}${main}${stats}${x.list.length ? `<p class="hint">${rateNote(m.category, m.sanctioned_kw)}</p>` : ""}${idea}<div class="cardrow"><button class="btn" type="button" data-read="${m.id}">${T("📷 Read meter")}</button><button class="btn ghost" type="button" data-edit="${m.id}">${T("Edit meter")}</button></div></div>${where}`;
+  return `<div class="card meter-card">${head}${main}${stats}${x.list.length ? `<p class="hint">${rateNote(m.category, m.sanctioned_kw)}</p>` : ""}${idea}</div>${where}`;
 }
 
 // ---------------------------------------------------------------- weather and evening challenge
@@ -449,12 +449,28 @@ function renderDash() {
   $("me-initial").textContent = p.display_name[0]?.toUpperCase() ?? "?";
   $("me-user").textContent = p.username; $("me-place").textContent = `${p.upazila}, ${dist(p.district)}`;
   $("a-sub").textContent = `@${p.username} · ${p.upazila}, ${dist(p.district)}`;
-  const demo = p.username.startsWith("demo_"); $("f-pw").hidden = demo; $("a-demo").hidden = !demo;
+  $("a-name").textContent = p.display_name; $("a-initial").textContent = p.display_name[0]?.toUpperCase() ?? "?";
+  const demo = p.username.startsWith("demo_"); $("row-pw").hidden = demo; $("a-demo").hidden = !demo;
+  $("a-meters").innerHTML = S.meters.length ? S.meters.map((m) => `<div class="acct-meter">
+      <span class="ic" aria-hidden="true">${m.category === "business" ? "🏪" : "🏠"}</span>
+      <span class="tx"><b>${esc(ml(m.label))}</b><small>${esc(T(m.billing))} · ${esc(catL(m.category))}</small></span>
+      <span class="acts"><button class="btn sm" type="button" data-read="${m.id}">${T("📷 Read meter")}</button><button class="btn ghost sm" type="button" data-edit="${m.id}">${T("Edit meter")}</button></span>
+    </div>`).join("") : `<p class="hint">${T("No meters yet.")}</p>`;
 }
 
-$("d-meters").addEventListener("click", (e) => {
+$("a-meters").addEventListener("click", (e) => {
   const b = e.target.closest("[data-edit]"); if (b) openEditor(S.meters.find((m) => m.id === b.dataset.edit));
   const r = e.target.closest("[data-read]"); if (r) openRead(r.dataset.read);
+});
+// Account settings open in dialogs; closing one clears what was typed in it.
+document.querySelectorAll("[data-dlg]").forEach((b) => b.addEventListener("click", () => $(b.dataset.dlg).showModal()));
+document.querySelectorAll("dialog.dlg").forEach((d) => {
+  d.addEventListener("click", (e) => { if (e.target === d || e.target.closest("[data-close]")) d.close(); });
+  d.addEventListener("close", () => {
+    d.querySelectorAll("input").forEach((i) => (i.value = "")); d.querySelectorAll(".err,.ok").forEach((x) => (x.textContent = ""));
+    if (d.id === "dlg-code") { $("a-code").hidden = true; $("a-code").textContent = ""; }
+    if (d.id === "dlg-del") $("d-btn").disabled = true;
+  });
 });
 $("d-meters").addEventListener("submit", async (e) => {
   const f = e.target.closest("form.recharge"); if (!f) return;
