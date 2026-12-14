@@ -237,7 +237,7 @@ const BN = {
   "Tonight · {a} to {b} PM": "আজ রাত · {a}টা থেকে {b}টা", "Happening now": "এখন চলছে", "Log what you did tonight": "আজ রাতে কী করেছেন লিখে রাখুন",
   "ease the evening peak": "সন্ধ্যার পিক কমান", "✓ Safe to join": "✓ যোগ দেওয়া নিরাপদ", "🥵 Too hot": "🥵 অতিরিক্ত গরম",
   "It feels like {f}°C. Keep cooling on tonight; only the other actions count.": "অনুভূত তাপমাত্রা {f}°সে। আজ রাতে ঠান্ডা রাখার ব্যবস্থা চালু রাখুন; শুধু অন্য কাজগুলো গণনা হবে।",
-  "{m} of {t} kWh moved": "{t} ইউনিটের মধ্যে {m} সরানো হয়েছে", "🎉 Goal reached": "🎉 লক্ষ্য পূরণ",
+  "{m} of {t} kWh saved": "{t} ইউনিটের মধ্যে {m} সাশ্রয়", "kWh saved this month": "এ মাসে সাশ্রয়ী ইউনিট", "🎉 Goal reached": "🎉 লক্ষ্য পূরণ",
   "Update tonight's actions": "আজ রাতের কাজ হালনাগাদ করুন", "Join tonight": "আজ রাতে যোগ দিন",
   "points": "পয়েন্ট", "night streak": "টানা রাত", "kWh moved in total": "মোট সরানো ইউনিট",
   "kWh figures are estimates from your appliances.": "ইউনিটের হিসাব আপনার যন্ত্রপাতি থেকে অনুমান।",

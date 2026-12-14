@@ -454,24 +454,27 @@ function renderToday() {
   if (!c || !list.length) { $("d-challenge").innerHTML = `<h2>${T("Tonight's challenge")}</h2><p class="hint">${T(c ? "Add appliances to your meter to join." : "No challenge today.")}</p>`; return; }
   const { safe, actions } = E.challengeActions(list, w?.heat_index_c, w?.tmax_c);
   S.chActions = actions;
-  const target = Math.max(0.1, Math.round(actions.reduce((s, a) => s + a.kwh, 0) * 10) / 10); // the goal is every tip together
+  const cut = actions.filter((a) => !isMove(a.id)); // only units used less change the bill, so the goal counts those
+  const target = Math.max(0.1, Math.round(cut.reduce((s, a) => s + a.kwh, 0) * 100) / 100);
   const mine = S.entries.find((e) => e.challenge_id === c.id);
   const done = new Set(mine?.actions ?? []);
-  const moved = actions.filter((a) => done.has(a.id)).reduce((s, a) => s + a.kwh, 0);
+  const moved = cut.filter((a) => done.has(a.id)).reduce((s, a) => s + a.kwh, 0);
   const days = S.entries.filter((e) => +e.kwh_moved > 0 && e.challenges?.day).map((e) => e.challenges.day);
   const h = new Date().getHours(), when = h < c.start_hour ? T("Tonight · {a} to {b} PM", { a: digits(c.start_hour - 12), b: digits(c.end_hour - 12) }) : h < c.end_hour ? T("Happening now") : T("Log what you did tonight");
   $("d-challenge").innerHTML = `<div class="row"><div><h2>${T("Tonight's challenge")}</h2><p class="hint">${when} · ${T("ease the evening peak")}</p></div><span class="pill ${safe ? "green" : "red"}">${T(safe ? "✓ Safe to join" : "🥵 Too hot")}</span></div>
     ${safe ? "" : `<div class="note red">🥵 <span>${T("It feels like {f}°C. Keep cooling on tonight; only the other actions count.", { f: n0(w.heat_index_c) })}</span></div>`}
-    <div><div class="bar"><i style="width:${Math.min(100, (moved / target) * 100)}%"></i></div><div class="barlbl"><span>${T("{m} of {t} kWh moved", { m: `<b id="ch-moved">${nf(moved, 1)}</b>`, t: nf(target, 1) })}</span><span>${moved >= target ? T("🎉 Goal reached") : ""}</span></div></div>
-    <form id="f-challenge" class="acts">${actions.map((a) => `<label><input type="checkbox" value="${esc(a.id)}" data-kwh="${a.kwh}" ${done.has(a.id) ? "checked" : ""}><span>${esc(actionLabel(a.label))}</span></label>`).join("")}
+    <div><div class="bar"><i style="width:${Math.min(100, (moved / target) * 100)}%"></i></div><div class="barlbl"><span>${T("{m} of {t} kWh saved", { m: `<b id="ch-moved">${nf(moved, 2)}</b>`, t: nf(target, 2) })}</span><span>${moved >= target ? T("🎉 Goal reached") : ""}</span></div></div>
+    <form id="f-challenge" class="acts">${actions.map((a) => `<label><input type="checkbox" value="${esc(a.id)}" data-kwh="${a.kwh}" data-cut="${isMove(a.id) ? 0 : a.kwh}" ${done.has(a.id) ? "checked" : ""}><span>${esc(actionLabel(a.label))}</span></label>`).join("")}
       <button class="btn" type="submit" id="ch-save">${T(mine ? "Update tonight's actions" : "Join tonight")} ✓</button></form>
-    <div class="chstats"><div class="stat"><b>${digits(E.streak(days, today()))}</b><span>${T("night streak")}</span></div><div class="stat"><b>${n1(S.entries.reduce((s, e) => s + +e.kwh_moved, 0))}</b><span>${T("kWh moved in total")}</span></div></div>`;
+    <div class="chstats"><div class="stat"><b>${digits(E.streak(days, today()))}</b><span>${T("night streak")}</span></div><div class="stat"><b>${nf(S.meters.reduce((s, m) => s + challengeMonth(m).saved, 0), 2)}</b><span>${T("kWh saved this month")}</span></div></div>`;
 }
 
 document.addEventListener("change", (e) => {
   const f = e.target.closest("#f-challenge"); if (!f) return;
   const checked = [...f.querySelectorAll("input:checked")];
-  $("ch-moved").textContent = nf(checked.reduce((s, i) => s + +i.dataset.kwh, 0), 1);
+  const got = checked.reduce((s, i) => s + +i.dataset.cut, 0), tot = [...f.querySelectorAll("input")].reduce((s, i) => s + +i.dataset.cut, 0);
+  $("ch-moved").textContent = nf(got, 2);
+  const bar = f.parentElement.querySelector(".bar i"); if (bar) bar.style.width = Math.min(100, tot ? (got / tot) * 100 : 0) + "%";
 });
 document.addEventListener("submit", async (e) => {
   const f = e.target.closest("#f-challenge"); if (!f) return;
