@@ -501,6 +501,6 @@ Jahangirnagar University
 - **Infrastructure:** Supabase (database, auth, Edge Functions), Vercel (hosting), GitHub.
 - **Open source:** `@supabase/supabase-js`, the `gte-small` embedding model, Node.js, pytest, FastAPI.
 
-**AI tooling disclosure.** Code was drafted with an AI assistant (Claude) and reviewed and tested by the team. The one-line chunk contexts in `rag/context_lines.json` and the knowledge graph were drafted with Claude and checked by the team. Inside the app, the energy agent and meter reading use Qwen 3.8 27B on Cerebras with Gemini as backup, and spoken questions are transcribed with Gemini 3.5 Transcribe.
+**AI tooling disclosure.** Code was drafted with an AI assistant (Claude) and reviewed and tested by the team. ChatGPT was used for prompt generation, small analyses and research during the build; it is not part of the running app. The one-line chunk contexts in `rag/context_lines.json` and the knowledge graph were drafted with Claude and checked by the team. Inside the app, the energy agent and meter reading use Qwen 3.8 27B on Cerebras with Gemini as backup, and spoken questions are transcribed with Gemini 3.5 Transcribe.
 
 <div align="center"><sub>Bill Bachao | Team JU_Segfault | International AI Builders Congress 2026</sub></div>
