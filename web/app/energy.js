@@ -20,7 +20,7 @@
   };
 
   // ---------- bills ----------
-  function slabBill(units, t, kw) {
+  function slabBill(units, t, kw, rent = 0) {
     let energy = 0, blocks = [], rate = t.slabs[t.slabs.length - 1][1], toNext = null;
     if (t.lifeline && units <= t.lifeline.max) {
       energy = units * t.lifeline.rate; rate = t.lifeline.rate; toNext = t.lifeline.max - units;
@@ -37,21 +37,30 @@
         lower = upper;
       }
     }
-    const demand = kw * t.demandRate, vat = (energy + demand) * t.vat;
-    return { units, energy: r2(energy), demand: r2(demand), vat: r2(vat), total: r2(energy + demand + vat), blocks, rate, toNext };
+    return finish({ units, blocks, rate, toNext }, energy, kw * t.demandRate, rent, t.vat);
   }
 
-  // units: total kWh; opts.peakUnits: kWh used in peak hours (flat tariffs); opts.kw: sanctioned load
+  // Totals as a utility bill prints them (checked against 7 real Palli Bidyut LT-A bills, Jul to Nov 2026):
+  // VAT is 5% of energy + demand + meter rent, and the payable bill is the rounded energy charge
+  // + demand + meter rent + the rounded VAT. `total` keeps paisa; `payable` is the whole-taka amount on the bill.
+  function finish(out, energy, demand, rent, vatRate) {
+    const vat = (energy + demand + rent) * vatRate;
+    return Object.assign(out, { energy: r2(energy), demand: r2(demand), meterRent: r2(rent), vat: r2(vat),
+      total: r2(energy + demand + rent + vat), payable: Math.round(energy) + Math.round(demand) + Math.round(rent) + Math.round(vat) });
+  }
+
+  // units: total kWh; opts.peakUnits: kWh used in peak hours (flat tariffs);
+  // opts.kw: the kW the demand charge is billed on (the bill's "max demand", often the sanctioned load rounded up);
+  // opts.meterRent: Tk a month (Tk 10 on Palli Bidyut single-phase bills); left out when unknown.
   function bill(category, units, opts = {}, table = TARIFFS) {
     const t = table[category];
     if (!t) throw new Error("unknown category: " + category);
-    const kw = opts.kw || 0;
-    if (t.kind === "slab") { const b = slabBill(units, t, kw); b.category = category; b.verified = !!t.verified; return b; }
+    const kw = opts.kw || 0, rent = opts.meterRent || 0;
+    if (t.kind === "slab") { const b = slabBill(units, t, kw, rent); b.category = category; b.verified = !!t.verified; return b; }
     const peak = Math.min(opts.peakUnits || 0, units), off = units - peak;
     const offRate = peak > 0 && t.offPeakRate != null ? t.offPeakRate : t.rate;
-    const energy = off * offRate + peak * t.peakRate, demand = kw * t.demandRate, vat = (energy + demand) * t.vat;
-    return { category, units, energy: r2(energy), demand: r2(demand), vat: r2(vat), total: r2(energy + demand + vat),
-      blocks: [], rate: t.rate, toNext: null, peakUnits: peak, verified: !!t.verified };
+    const energy = off * offRate + peak * t.peakRate;
+    return finish({ category, units, blocks: [], rate: t.rate, toNext: null, peakUnits: peak, verified: !!t.verified }, energy, kw * t.demandRate, rent, t.vat);
   }
 
   function marginalRate(category, units, table = TARIFFS) {

@@ -1,0 +1,90 @@
+{
+ "source": "Real postpaid LT-A (residential) bills from one Palli Bidyut Samity (Manikganj), bill months July to November 2026, shared by a household with consent. Names, account, meter and NID numbers left out; only the billing figures are kept.",
+ "note": "demand_kw is the bill's 'max demand' (সর্বোচ্চ চাহিদা) the demand charge is billed on; sanctioned_kw is the sanctioned load printed on the same bill.",
+ "bills": [
+  {
+   "meter": "A",
+   "bill_month": "2026-07",
+   "units": 5,
+   "sanctioned_kw": 1.67,
+   "demand_kw": 2,
+   "energy_tk": 23,
+   "demand_tk": 84,
+   "meter_rent_tk": 10,
+   "vat_tk": 6,
+   "total_tk": 123
+  },
+  {
+   "meter": "A",
+   "bill_month": "2026-09",
+   "units": 495,
+   "sanctioned_kw": 1.67,
+   "demand_kw": 6,
+   "energy_tk": 4755,
+   "demand_tk": 252,
+   "meter_rent_tk": 10,
+   "vat_tk": 251,
+   "total_tk": 5268
+  },
+  {
+   "meter": "A",
+   "bill_month": "2026-11",
+   "units": 235,
+   "sanctioned_kw": 1.67,
+   "demand_kw": 2,
+   "energy_tk": 1776,
+   "demand_tk": 84,
+   "meter_rent_tk": 10,
+   "vat_tk": 93,
+   "total_tk": 1963
+  },
+  {
+   "meter": "B",
+   "bill_month": "2026-07",
+   "units": 195,
+   "sanctioned_kw": 1.86,
+   "demand_kw": 2,
+   "energy_tk": 1415,
+   "demand_tk": 84,
+   "meter_rent_tk": 10,
+   "vat_tk": 75,
+   "total_tk": 1584
+  },
+  {
+   "meter": "C",
+   "bill_month": "2026-07",
+   "units": 65,
+   "sanctioned_kw": 0.6,
+   "demand_kw": 1,
+   "energy_tk": 342,
+   "demand_tk": 42,
+   "meter_rent_tk": 10,
+   "vat_tk": 20,
+   "total_tk": 414
+  },
+  {
+   "meter": "D",
+   "bill_month": "2026-07",
+   "units": 0,
+   "sanctioned_kw": 1.67,
+   "demand_kw": 2,
+   "energy_tk": 0,
+   "demand_tk": 84,
+   "meter_rent_tk": 10,
+   "vat_tk": 5,
+   "total_tk": 99
+  },
+  {
+   "meter": "E",
+   "bill_month": "2026-07",
+   "units": 80,
+   "sanctioned_kw": 1.78,
+   "demand_kw": 2,
+   "energy_tk": 437,
+   "demand_tk": 84,
+   "meter_rent_tk": 10,
+   "vat_tk": 27,
+   "total_tk": 558
+  }
+ ]
+}

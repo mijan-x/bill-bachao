@@ -490,3 +490,23 @@ test("solar custom size: the user's panels and battery, a matching inverter, ins
   assert.equal(big.error, "inverter"); assert.equal(big.maxPanels, 2);
   assert.equal(E.solarCustom({ panels: 2, batteryKwh: 7 }, BOOK, SA2).error, "battery");
 });
+
+// Seven real Palli Bidyut LT-A home bills (Jul to Nov 2026, 0 to 495 units) reproduced to the taka:
+// energy at the slab rates, demand charge on the bill's max-demand kW, Tk 10 meter rent, 5% VAT on all three.
+test("real REB home bills: every line and the total match to the taka", () => {
+  const fx = JSON.parse(require("node:fs").readFileSync(require("node:path").join(__dirname, "fixtures/real-bills-reb-2026.json"), "utf8"));
+  assert.equal(fx.bills.length, 7);
+  for (const b of fx.bills) {
+    const x = E.bill("home", b.units, { kw: b.demand_kw, meterRent: b.meter_rent_tk });
+    const at = `${b.meter} ${b.bill_month} (${b.units} units)`;
+    assert.equal(Math.round(x.energy), b.energy_tk, "energy " + at);
+    assert.equal(x.demand, b.demand_tk, "demand " + at);
+    assert.equal(Math.round(x.vat), b.vat_tk, "VAT " + at);
+    assert.equal(x.payable, b.total_tk, "total " + at);
+  }
+});
+test("meter rent is optional and counted in VAT", () => {
+  const a = E.bill("home", 235, { kw: 2 }), b = E.bill("home", 235, { kw: 2, meterRent: 10 });
+  assert.equal(a.meterRent, 0);
+  assert.equal(r2(b.total - a.total), 10.5);
+});

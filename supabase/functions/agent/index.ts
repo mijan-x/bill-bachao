@@ -59,13 +59,14 @@ function meterFacts(c: Ctx, m: any) {
   const kwhR = (m.readings ?? []).filter((r: any) => r.kwh != null).map((r: any) => ({ kwh: +r.kwh, at: new Date(r.read_at).getTime() }));
   const actual = E.monthFromReadings(kwhR);
   const units = actual ? actual.projected : month;
-  const bill = E.bill(m.category, units, { kw: +m.sanctioned_kw || 0 }, c.tariffs);
+  const bill = E.bill(m.category, units, { kw: +m.sanctioned_kw || 0, meterRent: m.meter_rent_tk == null ? 0 : +m.meter_rent_tk }, c.tariffs);
   const out: Record<string, unknown> = {
     meter: m.label, category: m.category, billing: m.billing, rates_verified: !!c.tariffs[m.category]?.verified,
     appliances: list.map((a: any) => ({ name: a.name, qty: a.qty, watts: a.watts, hours_per_day: a.hours, kwh_per_day: E.dailyKwh(a) })),
     estimated_kwh_per_day: day, estimated_kwh_per_month: month,
     measured: actual ? { kwh_per_day: actual.perDay, units_so_far_this_month: actual.unitsSoFar, projected_month_kwh: actual.projected } : null,
     month_bill_tk: bill.total, bill_basis: actual ? "meter readings" : "appliance estimate",
+    bill_includes: { demand_charge: +m.sanctioned_kw > 0, meter_rent: m.meter_rent_tk != null },
   };
   if (actual && c.tariffs[m.category]?.kind === "slab") {
     const g = E.slabGuard(m.category, actual.unitsSoFar, Math.max(0.5, actual.elapsed), actual.daysInMonth, c.tariffs);
@@ -96,7 +97,7 @@ async function runTool(c: Ctx, name: string, args: any): Promise<unknown> {
     case "estimate_bill": {
       const m = pickMeter(c, args.meter); if (!m) return { error: "no meters" };
       const units = args.units != null ? Math.max(0, +args.units) : meterFacts(c, m).units;
-      const b = E.bill(m.category, units, { kw: +m.sanctioned_kw || 0 }, c.tariffs);
+      const b = E.bill(m.category, units, { kw: +m.sanctioned_kw || 0, meterRent: m.meter_rent_tk == null ? 0 : +m.meter_rent_tk }, c.tariffs);
       return { meter: m.label, category: m.category, units, energy_tk: b.energy, demand_tk: b.demand, vat_tk: b.vat, total_tk: b.total,
         slab_blocks: b.blocks.map((x: any) => ({ from: x.from, to: x.to, rate_tk: x.rate, tk: x.tk })), rates_verified: b.verified };
     }
@@ -219,7 +220,7 @@ Deno.serve(async (req) => {
 
   const [prof, meters, tariffs, solar, solarPrices] = await Promise.all([
     db.from("profiles").select("display_name, username, district, upazila").maybeSingle(),
-    db.from("meters").select("id,label,category,billing,sanctioned_kw,created_at, meter_appliances(name,catalog_id,watts,qty,hours,duty,period), recharges(amount_tk,balance_after_tk,created_at), readings(kwh,balance_tk,read_at)").order("created_at"),
+    db.from("meters").select("id,label,category,billing,sanctioned_kw,meter_rent_tk,created_at, meter_appliances(name,catalog_id,watts,qty,hours,duty,period), recharges(amount_tk,balance_after_tk,created_at), readings(kwh,balance_tk,read_at)").order("created_at"),
     db.from("tariffs").select("category,kind,data,source,verified,effective_from"),
     db.from("solar_assumptions").select("*").order("effective_from", { ascending: false }).limit(1).maybeSingle(),
     db.from("solar_prices").select("key,kind,chemistry,voltage,kwh,kw,watts,price_tk,status,verified_on"),

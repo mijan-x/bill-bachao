@@ -17,12 +17,15 @@ const catL = (c) => (isBn() ? T(c) : CAT_LABEL[c]);
 // Scope: households first; shops are in beta; industry and agriculture come later, after their rates are checked.
 const SCOPE_PILL = { business: "Beta", industry: "Rough estimate · coming soon", agriculture: "Rough estimate · coming soon" };
 // One line under every bill figure: it is an estimate, and which official order the rates come from and from when.
-function rateNote(cat, kw) {
+// Demand kW and meter rent as printed on the bill; either may be unknown (then left out of the estimate).
+const billOpts = (m) => ({ kw: +m.sanctioned_kw || 0, meterRent: m.meter_rent_tk == null ? 0 : +m.meter_rent_tk });
+function rateNote(cat, kw, rent) {
   const t = S.tariffs[cat];
   const row = (S.tariffRows || []).filter((r) => r.category === cat).sort((x, y) => (x.effective_from < y.effective_from ? 1 : -1))[0];
   if (!t || !t.verified || !row) return T("ⓘ Rough estimate, not your official bill. Rates not yet verified.");
   // A home bill also has a demand charge (Tk 42 per kW of sanctioned load); without the load the estimate leaves it out.
-  const extra = cat === "home" ? " " + T(+kw > 0 ? "Excludes meter rent." : "Excludes demand charge and meter rent.") : "";
+  const noKw = !(+kw > 0), noRent = rent == null;
+  const extra = cat === "home" && (noKw || noRent) ? " " + T(noKw && noRent ? "Excludes demand charge and meter rent." : noKw ? "Excludes demand charge." : "Excludes meter rent.") : "";
   return `<span title="${esc(row.source || "")}">${T("ⓘ Estimate, not your official bill. BERC rates from {d}.", { d: fmtDate(row.effective_from) })}${esc(extra)}</span>`;
 }
 // The app's default meter names follow the language; names the user typed stay as typed.
@@ -50,7 +53,7 @@ async function loadAll() {
   const [{ data: { user } }, prof, meters, tariffs, catalog, ch, entries, solar, solarPrices] = await Promise.all([
     sb.auth.getUser(),
     sb.from("profiles").select("display_name, username, district, upazila").maybeSingle(),
-    sb.from("meters").select("id,label,category,billing,sanctioned_kw,created_at, meter_appliances(id,catalog_id,name,watts,qty,hours,duty,period), recharges(id,amount_tk,balance_after_tk,recharged_on,created_at), readings(id,kwh,balance_tk,source,read_at)").order("created_at"),
+    sb.from("meters").select("id,label,category,billing,sanctioned_kw,meter_rent_tk,created_at, meter_appliances(id,catalog_id,name,watts,qty,hours,duty,period), recharges(id,amount_tk,balance_after_tk,recharged_on,created_at), readings(id,kwh,balance_tk,source,read_at)").order("created_at"),
     sb.from("tariffs").select("category,kind,data,source,verified,effective_from"),
     sb.from("appliance_catalog").select("*").order("name"),
     sb.from("challenges").select("id, day, start_hour, end_hour, target_kwh").eq("day", today()).maybeSingle(),
@@ -278,7 +281,7 @@ function meterMath(m) {
   const list = (m.meter_appliances ?? []).map(toEngine);
   const day = E.totalDailyKwh(list), month = E.monthlyKwh(list);
   const t = S.tariffs[m.category];
-  const bill = E.bill(m.category, month, { kw: +m.sanctioned_kw || 0 }, S.tariffs);
+  const bill = E.bill(m.category, month, billOpts(m), S.tariffs);
   const evening = list.reduce((s, a) => s + (a.period === "evening" ? E.dailyKwh(a) : 0), 0);
   const shares = E.shares(list).sort((a, b) => b.kwh - a.kwh);
   // Biggest saving idea: one hour less of the largest appliance (if it runs at least 1 hour).
@@ -293,7 +296,7 @@ function meterMath(m) {
   out.actual = E.monthFromReadings(readings.filter((r) => r.kwh != null));
   out.usage = E.usageFromReadings(readings.filter((r) => r.kwh != null));
   if (out.actual) {
-    out.actualBill = E.bill(m.category, out.actual.projected, { kw: +m.sanctioned_kw || 0 }, S.tariffs);
+    out.actualBill = E.bill(m.category, out.actual.projected, billOpts(m), S.tariffs);
     // pace = units so far / days elapsed, so the warning matches the daily use shown on the card
     out.guard = E.slabGuard(m.category, out.actual.unitsSoFar, Math.max(0.5, out.actual.elapsed), out.actual.daysInMonth, S.tariffs);
   }
@@ -369,8 +372,11 @@ function meterCard(m) {
     ? `<div class="stats"><div class="stat"><b>${n1(x.actual.perDay)}</b><span>${T("kWh a day (meter)")}</span></div><div class="stat"><b>${n0(x.actual.projected)}</b><span>${T("kWh this month (projected)")}</span></div><div class="stat"><b>${digits(x.evening)}%</b><span>${T("evening use (appliances)")}</span></div></div>`
     : `<div class="stats"><div class="stat"><b>${n1(x.day)}</b><span>${T("kWh a day (estimate)")}</span></div><div class="stat"><b>${n0(x.month)}</b><span>${T("kWh a month")}</span></div><div class="stat"><b>${digits(x.evening)}%</b><span>${T("evening use")}</span></div></div>`;
   const idea = x.idea ? `<div class="note blue">💡 <span><b>${T("Easiest saving:")}</b> ${T("use the {x} 1 hour less a day to save about Tk {t} a month.", { x: esc(appl(x.idea.name)), t: n0(x.idea.monthlyTkSaved) })}</span></div>` : "";
-  const where = x.list.length ? `<div class="card"><h2>${T("Where {m}'s electricity goes", { m: esc(ml(m.label)) })}</h2>${donut(x.shares, x.month)}</div>` : "";
-  return `<div class="card meter-card">${head}${main}${stats}${x.list.length ? `<p class="hint">${rateNote(m.category, m.sanctioned_kw)}</p>` : ""}${idea}</div>${where}`;
+  return `<div class="card meter-card">${head}${main}${stats}${x.list.length ? `<p class="hint">${rateNote(m.category, m.sanctioned_kw, m.meter_rent_tk)}</p>` : ""}${idea}</div>`;
+}
+function whereCard(m) {
+  const x = meterMath(m);
+  return x.list.length ? `<div class="card"><h2>${T("Where {m}'s electricity goes", { m: esc(ml(m.label)) })}</h2>${donut(x.shares, x.month)}</div>` : "";
 }
 
 // ---------------------------------------------------------------- weather and evening challenge
@@ -445,6 +451,7 @@ function renderDash() {
   const fromReadings = S.meters.some((m) => meterMath(m).actual);
   $("d-sub").hidden = true;
   $("d-meters").innerHTML = S.meters.map(meterCard).join("");
+  $("d-wheres").innerHTML = S.meters.map(whereCard).join("");
   renderToday();
   $("me-initial").textContent = p.display_name[0]?.toUpperCase() ?? "?";
   $("me-user").textContent = p.username; $("me-place").textContent = `${p.upazila}, ${dist(p.district)}`;
@@ -486,8 +493,8 @@ $("d-meters").addEventListener("submit", async (e) => {
 
 // ---------------------------------------------------------------- meter editor
 function draftFrom(m) {
-  if (!m) return { id: null, label: S.meters.length ? "" : T("Home meter"), billing: "postpaid", category: "home", kw: "", balance: "", items: [] };
-  return { id: m.id, label: m.label, billing: m.billing, category: m.category, kw: +m.sanctioned_kw || "", balance: "",
+  if (!m) return { id: null, label: S.meters.length ? "" : T("Home meter"), billing: "postpaid", category: "home", kw: "", rent: "", balance: "", items: [] };
+  return { id: m.id, label: m.label, billing: m.billing, category: m.category, kw: +m.sanctioned_kw || "", rent: m.meter_rent_tk == null ? "" : +m.meter_rent_tk, balance: "",
     items: (m.meter_appliances ?? []).map((a) => ({ catalog_id: a.catalog_id, name: a.name, watts: +a.watts, qty: +a.qty, hours: +a.hours, duty: +a.duty, period: a.period })) };
 }
 
@@ -495,7 +502,7 @@ function openEditor(m) {
   S.editing = draftFrom(m);
   S.editingName = m ? ml(m.label) : null;
   editorTitle();
-  $("m-label").value = S.editing.label; $("m-kw").value = S.editing.kw; $("m-balance").value = "";
+  $("m-label").value = S.editing.label; $("m-kw").value = S.editing.kw; $("m-rent").value = S.editing.rent; $("m-balance").value = "";
   $("m-delete").hidden = !m; $("m-delete").dataset.sure = ""; $("m-delete").textContent = T("Delete this meter");
   $("m-cancel").hidden = !S.meters.length; $("m-err").textContent = "";
   renderEditor(); showApp("v-meter");
@@ -533,16 +540,17 @@ function renderEstimate() {
   const d = S.editing, list = d.items.map((a) => ({ ...a }));
   const day = E.totalDailyKwh(list), month = E.monthlyKwh(list);
   const t = S.tariffs[d.category];
-  const b = E.bill(d.category, month, { kw: +d.kw || 0 }, S.tariffs);
+  const b = E.bill(d.category, month, { kw: +d.kw || 0, meterRent: d.rent === "" ? 0 : +d.rent }, S.tariffs);
   $("m-est").innerHTML = `<span class="eyebrow">${T("Estimated usage")}</span><div class="big"><b style="font-size:34px">${T("{n} kWh/day", { n: n1(day) })}</b><span class="unit">${T("about {n} kWh a month", { n: n0(month) })}</span></div>
     <div class="row"><span>${T("Estimated monthly bill")}</span><b>${T("Tk {n}", { n: n0(b.total) })}</b></div>
-    <div class="hint">${rateNote(d.category, d.kw)}</div>`;
+    <div class="hint">${rateNote(d.category, d.kw, d.rent === "" ? null : d.rent)}</div>`;
 }
 
 document.querySelectorAll("[data-billing]").forEach((b) => b.addEventListener("click", () => { S.editing.billing = b.dataset.billing; renderEditor(); }));
 document.querySelectorAll("[data-cat]").forEach((b) => b.addEventListener("click", () => { S.editing.category = b.dataset.cat; renderEditor(); }));
 $("m-label").addEventListener("input", (e) => (S.editing.label = e.target.value));
 $("m-kw").addEventListener("input", (e) => { S.editing.kw = e.target.value; renderEstimate(); });
+$("m-rent").addEventListener("input", (e) => { S.editing.rent = e.target.value; renderEstimate(); });
 $("m-add").addEventListener("change", (e) => {
   const v = e.target.value; if (!v) return;
   if (v === "__custom") S.editing.items.push({ catalog_id: null, name: isBn() ? appl("My appliance") : "My appliance", watts: 100, qty: 1, hours: 2, duty: 1, period: "any" });
@@ -571,7 +579,8 @@ function draftProblem(d) {
     if (!(a.hours >= 0 && a.hours <= 24)) return T("{x}: hours a day must be between 0 and 24.", { x: appl(a.name) });
   }
   const kw = d.kw === "" ? 0 : +d.kw;
-  if (!(kw >= 0 && kw < 10000)) return T("Sanctioned load must be 0 or more.");
+  if (!(kw >= 0 && kw < 10000)) return T("Max demand must be 0 or more.");
+  if (d.rent !== "" && !(+d.rent >= 0 && +d.rent <= 10000)) return T("Meter rent must be 0 or more.");
   if (d.billing === "prepaid" && !d.id && $("m-balance").value !== "" && !(+$("m-balance").value >= 0)) return T("Balance must be 0 or more.");
   return null;
 }
@@ -582,7 +591,7 @@ $("f-meter").addEventListener("submit", async (e) => {
   const p = draftProblem(d); if (p) return (err.textContent = p);
   $("m-save").disabled = true;
   try {
-    const row = { label: d.label.trim(), billing: d.billing, category: d.category, sanctioned_kw: d.kw === "" ? 0 : +d.kw };
+    const row = { label: d.label.trim(), billing: d.billing, category: d.category, sanctioned_kw: d.kw === "" ? 0 : +d.kw, meter_rent_tk: d.rent === "" ? null : +d.rent };
     let id = d.id;
     if (id) {
       const { error } = await sb.from("meters").update(row).eq("id", id); if (error) throw error;
@@ -616,7 +625,9 @@ $("m-delete").addEventListener("click", async () => {
 
 // ---------------------------------------------------------------- read my meter
 const OCR_URL = `${SUPABASE_URL}/functions/v1/ocr-meter`;
-const R = { blob: null, ocr: null, warned: "" };
+const BILL_URL = `${SUPABASE_URL}/functions/v1/ocr-bill`;
+// mode: "meter" reads the meter display; "bill" reads a paper or PDF electricity bill and checks it against the engine.
+const R = { blob: null, ocr: null, warned: "", mode: "meter", bill: null };
 
 function openRead(meterId) {
   if (!S.meters.length) return openEditor(null);
@@ -631,11 +642,17 @@ function readOptions() {
   if (cur && S.meters.some((m) => m.id === cur)) sel.value = cur;
 }
 function resetRead() {
-  R.blob = null; R.ocr = null; R.warned = "";
+  R.blob = null; R.ocr = null; R.warned = ""; R.bill = null;
   $("r-prev").hidden = true; $("r-ph").hidden = false; $("r-read").disabled = true;
-  $("r-err").textContent = ""; $("f-reading").hidden = true; $("r-cam").value = ""; $("r-gal").value = "";
+  $("r-err").textContent = ""; $("f-reading").hidden = true; $("f-bill").hidden = true; $("r-cam").value = ""; $("r-gal").value = "";
+  const bill = R.mode === "bill";
+  [...$("r-mode").children].forEach((b) => { const on = b.dataset.mode === R.mode; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
+  $("r-ph").textContent = T(bill ? "Photograph the whole bill, flat and in good light, so every number is sharp." : "Fill the frame with the meter's display. Avoid glare and hold steady.");
+  $("r-read").textContent = T(bill ? "Read the bill →" : "Read the meter →");
+  $("r-manual").hidden = bill;
   renderReadMeter();
 }
+$("r-mode").addEventListener("click", (e) => { const b = e.target.closest("[data-mode]"); if (!b || b.dataset.mode === R.mode) return; R.mode = b.dataset.mode; resetRead(); });
 const curMeter = () => S.meters.find((m) => m.id === $("r-meter").value);
 function renderReadMeter() {
   const m = curMeter(); if (!m) return;
@@ -661,7 +678,7 @@ async function prepare(file) {
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = url; });
-    const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    const k = Math.min(1, (R.mode === "bill" ? 2200 : 1600) / Math.max(img.naturalWidth, img.naturalHeight));
     const c = document.createElement("canvas"); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
     c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
     $("r-prev").src = c.toDataURL("image/jpeg", 0.7);
@@ -680,14 +697,15 @@ $("r-gal").addEventListener("change", (e) => onPick(e.target));
 $("r-read").addEventListener("click", async () => {
   if (!R.blob) return;
   const btn = $("r-read"); btn.disabled = true; R.busy = true; btn.textContent = T("Reading…"); $("r-err").textContent = "";
+  const bill = R.mode === "bill";
   try {
-    const fd = new FormData(); fd.append("photo", R.blob, "meter.jpg");
-    const r = await fetch(OCR_URL, { method: "POST", headers: { apikey: SUPABASE_KEY }, body: fd });
+    const fd = new FormData(); fd.append("photo", R.blob, bill ? "bill.jpg" : "meter.jpg");
+    const r = await fetch(bill ? BILL_URL : OCR_URL, { method: "POST", headers: { apikey: SUPABASE_KEY }, body: fd });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error ? T(j.error) : T("Could not read the photo (HTTP {s}).", { s: r.status }));
-    R.ocr = j; showReading(j);
+    if (bill) { R.bill = j; showBill(); } else { R.ocr = j; showReading(j); }
   } catch (x) { $("r-err").textContent = x.message; }
-  finally { btn.disabled = false; R.busy = false; btn.textContent = T("Read the meter →"); }
+  finally { btn.disabled = false; R.busy = false; btn.textContent = T(bill ? "Read the bill →" : "Read the meter →"); }
 });
 $("r-manual").addEventListener("click", () => { R.ocr = null; showReading(null); });
 
@@ -702,6 +720,75 @@ function showReading(j) {
   $("f-reading").hidden = false; renderReadMeter();
   $("f-reading").scrollIntoView({ behavior: "smooth", block: "start" });
 }
+
+// ---- bill check: the figures read from the bill (editable) next to Bill Bachao's own calculation for the same units.
+const BILL_LINES = [["energy_charge_tk", "Energy charge"], ["demand_charge_tk", "Demand charge"], ["meter_rent_tk", "Meter rent"], ["vat_tk", "VAT (5%)"], ["current_bill_tk", "This month's bill"]];
+function billCalc(b) {
+  if (b.units_kwh == null) return null;
+  const cat = curMeter()?.category === "business" ? "business" : "home";
+  const x = E.bill(cat, +b.units_kwh, { kw: +(b.max_demand_kw ?? b.sanctioned_kw ?? 0), meterRent: +(b.meter_rent_tk ?? 0) }, S.tariffs);
+  return { energy_charge_tk: Math.round(x.energy), demand_charge_tk: Math.round(x.demand), meter_rent_tk: Math.round(x.meterRent), vat_tk: Math.round(x.vat), current_bill_tk: x.payable };
+}
+function showBill() {
+  const b = R.bill, m = curMeter(), box = $("f-bill");
+  const pct = Math.round((b.confidence ?? 0) * 100), calc = billCalc(b);
+  const inp = (k, step = "1") => `<input data-bk="${k}" type="number" inputmode="decimal" min="0" step="${step}" value="${b[k] ?? ""}">`;
+  const rows = BILL_LINES.map(([k, l]) => {
+    const d = calc && b[k] != null ? calc[k] - b[k] : null;
+    return `<tr${k === "current_bill_tk" ? ' class="tot"' : ""}><td>${T(l)}</td><td>${inp(k)}</td><td>${calc ? T("Tk {n}", { n: n0(calc[k]) }) : "–"}</td><td class="${d == null ? "" : d === 0 ? "ok" : "bad"}">${d == null ? "" : d === 0 ? "✓" : (d > 0 ? "+" : "−") + n0(Math.abs(d))}</td></tr>`;
+  }).join("");
+  const diff = calc && b.current_bill_tk != null ? calc.current_bill_tk - b.current_bill_tk : null;
+  const verdict = diff == null ? "" : diff === 0
+    ? `<div class="note green">✓ <span>${T("Bill Bachao's calculation matches this bill to the taka.")}</span></div>`
+    : `<div class="note amber">⚠️ <span>${T("Bill Bachao's calculation differs from this bill by Tk {n}. Check the numbers read from the photo; if they are right, the bill may include something the app does not know yet.", { n: n0(Math.abs(diff)) })}</span></div>`;
+  const ck = b.checks || {};
+  const warn = [ck.readings_match_units === false ? T("The meter readings on the bill don't match the units. Check them.") : "", ck.lines_add_up === false ? T("The bill's lines don't add up to its total. Check the numbers.") : ""].filter(Boolean);
+  box.innerHTML = `<div class="row"><h2>${T("Check your bill")}</h2><span class="pill ${pct >= 85 ? "green" : pct >= 60 ? "amber" : "red"}">${T("{p}% confident", { p: digits(pct) })}</span></div>
+    <p class="hint">${esc(b.bill_month ? T("Bill month {m}", { m: b.bill_month }) + " · " : "")}${esc(b.tariff_category ?? "")}${b.notes ? " · " + esc(b.notes) : ""}</p>
+    ${warn.map((w) => `<div class="note red">⚠️ <span>${esc(w)}</span></div>`).join("")}
+    <div class="two bill-in">
+      <label>${T("Units this month (kWh)")}${inp("units_kwh", "0.1")}</label>
+      <label>${T("Max demand (kW)")}${inp("max_demand_kw", "0.01")}</label>
+      <label>${T("Present reading (kWh)")}${inp("present_reading_kwh", "0.1")}</label>
+      <label>${T("Reading date")}<input data-bk="present_reading_date" type="date" value="${esc(b.present_reading_date ?? "")}"></label>
+    </div>
+    <table class="billcmp"><thead><tr><th></th><th>${T("On the bill")}</th><th>${T("Bill Bachao")}</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+    ${verdict}
+    <p class="hint">${T("Read from your photo; the photo is not stored. Check each number against the bill and correct it if needed.")}</p>
+    <div class="err" id="b-err" role="alert"></div>
+    <button class="btn" id="b-save" type="button">${T("Save to {m}", { m: esc(ml(m.label)) })} ✓</button>
+    <p class="hint">${T("Saves the max demand and meter rent to this meter, and the present reading with its date, so your next estimates use them.")}</p>`;
+  box.hidden = false; $("f-reading").hidden = true;
+  box.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+$("f-bill").addEventListener("change", (e) => {
+  const i = e.target.closest("[data-bk]"); if (!i || !R.bill) return;
+  const k = i.dataset.bk; R.bill[k] = i.type === "date" ? (i.value || null) : i.value === "" ? null : +i.value;
+  if (k === "units_kwh" || k === "max_demand_kw") R.bill.checks = {};
+  showBill();
+});
+$("f-bill").addEventListener("click", async (e) => {
+  if (!e.target.closest("#b-save")) return;
+  const b = R.bill, m = curMeter(), err = $("b-err"), btn = $("b-save"); err.textContent = "";
+  const kw = b.max_demand_kw ?? b.sanctioned_kw, rent = b.meter_rent_tk, kwh = b.present_reading_kwh;
+  if (kw != null && !(kw >= 0 && kw < 10000)) return (err.textContent = T("Max demand must be 0 or more."));
+  if (rent != null && !(rent >= 0 && rent <= 10000)) return (err.textContent = T("Meter rent must be 0 or more."));
+  if (kwh != null && !(kwh >= 0 && kwh < 1e7)) return (err.textContent = T("The kWh reading looks wrong."));
+  let at = null;
+  if (b.present_reading_date) { const d = new Date(b.present_reading_date + "T12:00:00"); if (!isNaN(d) && d <= new Date()) at = d.toISOString(); }
+  btn.disabled = true;
+  try {
+    const upd = {}; if (kw != null) upd.sanctioned_kw = kw; if (rent != null) upd.meter_rent_tk = rent;
+    if (Object.keys(upd).length) { const { error } = await sb.from("meters").update(upd).eq("id", m.id); if (error) throw error; }
+    const have = meterMath(m).readings.some((r) => r.kwh != null && Math.abs(r.kwh - kwh) < 0.05);
+    if (kwh != null && !have) {
+      const row = { meter_id: m.id, kwh, source: "photo" }; if (at) row.read_at = at;
+      const { error } = await sb.from("readings").insert(row); if (error) throw error;
+    }
+    await loadAll(); renderDash(); showApp("v-dash");
+  } catch { err.textContent = T("Could not save. Try again."); }
+  finally { btn.disabled = false; }
+});
 
 $("f-reading").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -1129,7 +1216,8 @@ function switchLang(l) {
   setLang(l); stopSpeaking(); stopListening();
   applyStatic(); buildDistricts(); updateEyes(); renderPrefs();
   document.querySelectorAll(".err,.ok").forEach((e) => (e.textContent = "")); $("status").textContent = "";
-  if (!R.busy) $("r-read").textContent = T("Read the meter →");
+  if (!R.busy) $("r-read").textContent = T(R.mode === "bill" ? "Read the bill →" : "Read the meter →");
+  if (!$("v-read").hidden) { $("r-ph").textContent = T(R.mode === "bill" ? "Photograph the whole bill, flat and in good light, so every number is sharp." : "Fill the frame with the meter's display. Avoid glare and hold steady."); if (R.bill && !$("f-bill").hidden) showBill(); }
   $("m-delete").dataset.sure = ""; $("m-delete").textContent = T("Delete this meter");
   if ($("app").hidden || !S.profile) return;
   const v = APP_VIEWS.find((x) => !$(x).hidden);

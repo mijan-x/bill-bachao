@@ -141,6 +141,13 @@ body:has(#app:not([hidden])){display:block}
 
 /* ---------- dashboard ---------- */
 .dash-grid{display:grid;grid-template-columns:1fr;gap:18px}
+/* Dashboard: two independent columns on wide screens (meter + weather | where it goes + challenge), one column on phones */
+.dash-cols{display:flex;flex-direction:column;gap:18px}
+.dash-cols .dcol{display:contents}
+.dash-cols .dstack{display:flex;flex-direction:column;gap:18px}
+.dash-cols .dstack:empty{display:none}
+#d-meters{order:1}#d-wheres{order:2}#d-weather{order:3}#d-challenge{order:4}
+@media (min-width:760px){.dash-cols{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);align-items:start}.dash-cols .dcol{display:flex;flex-direction:column;gap:18px;min-width:0}}
 @media (min-width:760px){.dash-grid{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);align-items:start}}
 .dash-grid>*{min-width:0}
 .meter-card{gap:14px}
@@ -372,3 +379,15 @@ dialog.dlg.danger-zone{border-color:rgba(220,38,38,.45)}
 .dlg-head h2{margin:0}
 .dlg .x{background:var(--bg-elevated);border:0;border-radius:50%;width:34px;height:34px;color:var(--text-2);font-size:14px;cursor:pointer;flex:none}
 .acct-meter small::first-letter{text-transform:uppercase}
+
+/* Bill check: bill figures (editable) next to Bill Bachao's calculation */
+#r-mode{margin-bottom:12px}
+.bill-in{margin:10px 0}
+.billcmp{width:100%;border-collapse:collapse;font-size:14px;margin:6px 0 12px}
+.billcmp th{font-size:12px;font-weight:600;color:var(--text-2);text-align:left;padding:4px 6px}
+.billcmp td{padding:5px 6px;border-top:1px solid var(--border);vertical-align:middle}
+.billcmp td:first-child{color:var(--text-2)}
+.billcmp td input{width:100%;max-width:120px;padding:6px 8px}
+.billcmp tr.tot td{font-weight:700;color:var(--text)}
+.billcmp td.ok{color:var(--green,#2ee67a);font-weight:700;text-align:center}
+.billcmp td.bad{color:var(--red,#ff6b6b);font-weight:700;text-align:center;white-space:nowrap}
