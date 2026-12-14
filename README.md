@@ -67,7 +67,7 @@ Bill Bachao turns the meter and the household's own appliances into a plan.
 | Understand your use | Dashboard of this month's projected bill, slab position, and which appliances use the most |
 | Estimate and cut your bill | Bill breakdown (energy, VAT, demand charge), a "what if I run the AC one hour less" calculator, and ranked saving ideas |
 | Skip typing numbers | Photo of the meter becomes the reading (kWh, or the prepaid balance) |
-| Check a real bill | Photo of the electricity bill is read and every line is compared with Bill Bachao's own calculation |
+| Skip typing the bill | Photo of the electricity bill fills in the units, max demand, meter rent and reading for you to check and save |
 | Avoid the peak | A nightly 7 to 11 PM challenge built from your own appliances |
 | Decide with the weather | Forecast for your upazila turned into appliance tips, with a heat-safety rule |
 | Explore solar | Four battery-backed choices (cover all my units, cover my daytime use, start small, or a custom panel and battery size), priced from in-stock listings on Bangladesh seller sites, with the energy it makes a day and the monthly saving |
@@ -90,7 +90,7 @@ Projected bill, units used so far, slab position with days until you cross the n
 <td width="33%" valign="top">
 
 **2. AI meter and bill reading (OCR)**<br>
-Photo of a meter becomes a checked reading; photo of a bill is checked line by line against the app's calculation. Photos are not stored.
+Photo of a meter becomes a checked reading; photo of a bill fills in the units, max demand, meter rent and reading. Photos are not stored.
 
 </td>
 <td width="33%" valign="top">
@@ -301,7 +301,7 @@ flowchart TB
 
 **Meter image recognition.** `ocr-meter` sends the photo to Qwen 3.8 27B (vision) and asks for strict JSON: the kWh register, or the prepaid balance. The photo is never stored; only its SHA-256 is returned for duplicate checks. Gemini is the backup.
 
-**Bill reading.** `ocr-bill` reads a photo of a paper or PDF electricity bill (Palli Bidyut, DPDC, DESCO and others, Bangla or English) into strict JSON: bill month, units, meter readings, max demand, energy charge, demand charge, meter rent, VAT and totals. It is told not to return names, addresses, phone, NID, account or meter numbers, and the photo is not stored. The app then shows each line next to the engine's own calculation for the same units, so the user sees whether Bill Bachao matches their real bill, and can save the max demand, meter rent and present reading to the meter.
+**Bill reading.** `ocr-bill` reads a photo of a paper or PDF electricity bill (Palli Bidyut, DPDC, DESCO and others, Bangla or English) into strict JSON: bill month, units, meter readings, max demand, energy charge, demand charge, meter rent, VAT and totals. It is told not to return names, addresses, phone, NID, account or meter numbers, and the photo is not stored. The app shows the figures as editable fields (with a warning if the readings don't match the units or the lines don't add up), and the user saves the max demand, meter rent and present reading to the meter.
 
 **RAG knowledge retrieval.** Five documents in [`knowledge/`](knowledge) (tariff, peak hours, cooling, safety, app FAQ) are split by `##` section into 28 chunks, each with a one-line context. Search is hybrid: full-text plus `gte-small` embeddings (384 dimensions, built into Supabase Edge Functions), fused with reciprocal rank fusion (k = 60), with a small knowledge graph (18 entities, 21 relations) and a safety boost for chunks tied to a named risk. On our own 15-question test set the right chunk was in the top 3 for 15 of 15 questions (small set written by the team; see [`rag/eval_results.json`](rag/eval_results.json)).
 
@@ -376,7 +376,7 @@ Every figure in the app is an **estimate, not your official bill**. The app says
 | Home bill formula | Energy at the slab rates (rounded to the taka) + Tk 42 × max-demand kW + meter rent + 5% VAT on those three (rounded). Matches the 7 real bills above and six sample bills of a third-party calculator. |
 | Weather | Real forecast data from Open-Meteo, cached 3 hours. |
 | Meter OCR | Tested on **2 photos of real meters and 1 DPDC bill**. A small test: more meters, lighting and angles are still to be tested. |
-| Bill reading | New. The bill-check screen was tested with the 7 bills' figures; reading accuracy of the model on bill photos is still to be measured. |
+| Bill reading | New. First real photo was read with several wrong figures, so the user must check every number before saving; accuracy on bill photos is still to be measured. |
 | Energy agent | Tested in English and Bangla against hand-checked engine figures. Not a large evaluation. |
 | Appliance watts and hours | Typical catalog values; users can change them. |
 
