@@ -383,3 +383,4 @@ dialog.dlg.danger-zone{border-color:rgba(220,38,38,.45)}
 #r-mode{margin-bottom:12px}
 .bill-in{margin:10px 0}
 .bill-in input.unsure{border-color:var(--red,#ff6b6b);box-shadow:0 0 0 2px rgba(255,107,107,.25)}
+.hist small.since{display:block;color:var(--green,#2ee67a);font-weight:600;margin-top:2px}

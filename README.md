@@ -67,7 +67,7 @@ Bill Bachao turns the meter and the household's own appliances into a plan.
 | Understand your use | Dashboard of this month's projected bill, slab position, and which appliances use the most |
 | Estimate and cut your bill | Bill breakdown (energy, VAT, demand charge), a "what if I run the AC one hour less" calculator, and ranked saving ideas |
 | Skip typing numbers | Photo of the meter becomes the reading (kWh, or the prepaid balance) |
-| Skip typing the bill | Photo of the electricity bill fills in the units, max demand, meter rent and reading for you to check and save |
+| See what you used | A new meter photo a few days later shows the kWh used since the last reading and the daily average |
 | Avoid the peak | A nightly 7 to 11 PM challenge built from your own appliances |
 | Decide with the weather | Forecast for your upazila turned into appliance tips, with a heat-safety rule |
 | Explore solar | Four battery-backed choices (cover all my units, cover my daytime use, start small, or a custom panel and battery size), priced from in-stock listings on Bangladesh seller sites, with the energy it makes a day and the monthly saving |
@@ -89,8 +89,8 @@ Projected bill, units used so far, slab position with days until you cross the n
 </td>
 <td width="33%" valign="top">
 
-**2. AI meter and bill reading (OCR)**<br>
-Photo of a meter becomes a checked reading; photo of a bill fills in the units, max demand, meter rent and reading. Photos are not stored.
+**2. AI meter reading (OCR)**<br>
+Photo of a meter becomes a checked reading. A later photo shows the kWh used since the last one. The photo is not stored. Measured readings replace appliance estimates.
 
 </td>
 <td width="33%" valign="top">
@@ -228,7 +228,6 @@ flowchart TB
       ACC["account<br/>register, recover, delete"]
       AG["agent<br/>tool calling"]
       OCR["ocr-meter<br/>meter photo to JSON"]
-      BILL["ocr-bill<br/>bill photo to JSON"]
       SPK["speak<br/>Gemini voice"]
       TR["transcribe<br/>speech to text"]
       WX["weather"]
@@ -250,7 +249,6 @@ flowchart TB
   UI --> ACC
   UI --> AG
   UI --> OCR
-  UI --> BILL
   UI --> SPK
   UI --> TR
   UI --> WX
@@ -261,7 +259,6 @@ flowchart TB
   AG --> CER
   AG -. "only if Qwen fails" .-> GEM
   OCR --> CER
-  BILL --> CER
   SPK --> GEM
   OCR -. "only if Qwen fails" .-> GEM
   TR --> GEM
@@ -277,7 +274,7 @@ flowchart TB
 
 | Component | Status |
 |---|---|
-| Web app, `account`, `agent`, `ocr-meter`, `ocr-bill`, `transcribe`, `speak`, `weather`, `embed-chunks` Edge Functions | Live |
+| Web app, `account`, `agent`, `ocr-meter`, `transcribe`, `speak`, `weather`, `embed-chunks` Edge Functions | Live |
 | Postgres with row level security, anonymous-to-username auth | Live |
 | RAG knowledge base (hybrid search) | Live, used by the agent's `search_knowledge` tool |
 | `speak` Edge Function (Gemini 3.1 Flash TTS) | Live: reads answers aloud in Bangla and English; the app falls back to the device voice if it fails |
@@ -300,8 +297,6 @@ flowchart TB
 **Agent and tool calling.** `supabase/functions/agent/` runs Qwen 3.8 27B on Cerebras (`qwen-3.8-27b`, low reasoning effort) through an OpenAI-compatible chat API. Gemini (`gemini-3.5-flash-lite`) takes over only if Qwen fails. Data is read with the user's own token, so row level security limits it to that user's rows. Chat is not stored.
 
 **Meter image recognition.** `ocr-meter` sends the photo to Qwen 3.8 27B (vision) and asks for strict JSON: the kWh register, or the prepaid balance. The photo is never stored; only its SHA-256 is returned for duplicate checks. Gemini is the backup.
-
-**Bill reading.** `ocr-bill` reads a photo of a paper or PDF electricity bill (Palli Bidyut, DPDC, DESCO and others, Bangla or English) into strict JSON: bill month, units, meter readings, max demand, energy charge, demand charge, meter rent, VAT and totals. It is told not to return names, addresses, phone, NID, account or meter numbers, and the photo is not stored. The app shows the figures as editable fields (with a warning if the readings don't match the units or the lines don't add up), and the user saves the max demand, meter rent and present reading to the meter.
 
 **RAG knowledge retrieval.** Five documents in [`knowledge/`](knowledge) (tariff, peak hours, cooling, safety, app FAQ) are split by `##` section into 28 chunks, each with a one-line context. Search is hybrid: full-text plus `gte-small` embeddings (384 dimensions, built into Supabase Edge Functions), fused with reciprocal rank fusion (k = 60), with a small knowledge graph (18 entities, 21 relations) and a safety boost for chunks tied to a named risk. On our own 15-question test set the right chunk was in the top 3 for 15 of 15 questions (small set written by the team; see [`rag/eval_results.json`](rag/eval_results.json)).
 
@@ -365,7 +360,7 @@ Every figure in the app is an **estimate, not your official bill**. The app says
 | Business (shop) tariff: Tk 15.36 flat, or Tk 18.43 peak and Tk 13.82 off-peak | Sourced from press reports of the same order. Offered as **beta**. |
 | Agriculture (irrigation) tariff: Tk 6.04 | Sourced from press reports; shown as **coming soon**, rough estimate only. |
 | Industry tariff | **Placeholder** (Tk 9.5 and Tk 12 in code), marked unverified. Published sources disagree on the small-industry rate. Shown as coming soon. |
-| Demand charge and meter rent | Home: Tk 42 per kW of the bill's **max demand** (সর্বোচ্চ চাহিদা; 2 kW on bills with a 1.67 to 1.86 kW sanctioned load, 1 kW for 0.60 kW), and **Tk 10 meter rent** on these Palli Bidyut bills, both confirmed by the 7 real bills. Each meter now stores its max demand and meter rent (typed in, or saved from a bill photo); when they are unknown the estimate leaves them out and says so. Shop (Tk 90 per kW) is from a published tariff list. |
+| Demand charge and meter rent | Home: Tk 42 per kW of the bill's **max demand** (সর্বোচ্চ চাহিদা; 2 kW on bills with a 1.67 to 1.86 kW sanctioned load, 1 kW for 0.60 kW), and **Tk 10 meter rent** on these Palli Bidyut bills, both confirmed by the 7 real bills. Each meter now stores its max demand and meter rent (typed in from the bill); when they are unknown the estimate leaves them out and says so. Shop (Tk 90 per kW) is from a published tariff list. |
 | Evening peak 7 to 11 PM | From IEEFA, in the knowledge base |
 | Solar: sun hours (about 4.5 kWh/m² a day) | Sourced |
 | Solar: battery, inverter and panel prices | **Seller listings checked 13 Dec 2026** (Solar24, GP Tech BD, Solaric Watt, BDStall; IPS Bazar BD and BD Solar Energy compared). Only in-stock, complete, compatible listings count; the cheapest per product is used. Stored with seller, URL and date in `solar_prices` (`data/solar-prices/`). **Not installer quotes.** |
@@ -376,7 +371,6 @@ Every figure in the app is an **estimate, not your official bill**. The app says
 | Home bill formula | Energy at the slab rates (rounded to the taka) + Tk 42 × max-demand kW + meter rent + 5% VAT on those three (rounded). Matches the 7 real bills above and six sample bills of a third-party calculator. |
 | Weather | Real forecast data from Open-Meteo, cached 3 hours. |
 | Meter OCR | Tested on **2 photos of real meters and 1 DPDC bill**. A small test: more meters, lighting and angles are still to be tested. |
-| Bill reading | New. First real photo was read with several wrong figures, so the user must check every number before saving; accuracy on bill photos is still to be measured. |
 | Energy agent | Tested in English and Bangla against hand-checked engine figures. Not a large evaluation. |
 | Appliance watts and hours | Typical catalog values; users can change them. |
 
@@ -452,7 +446,7 @@ Current result: **78 JavaScript and 24 Python tests pass.** There are no automat
 
 **Planned**
 
-- Check DPDC, DESCO, NESCO and prepaid bills the same way, and measure how accurately bill photos are read.
+- Check DPDC, DESCO, NESCO and prepaid bills the same way.
 - Verify demand charges and the industry tariff against the BERC order.
 - Re-enable the natural Bangla voice once there is paid quota.
 - Test meter reading on more meters, lighting and angles.

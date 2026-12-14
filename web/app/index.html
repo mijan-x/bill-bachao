@@ -135,7 +135,7 @@
               <label>Meter rent (Tk a month)<input id="m-rent" type="number" inputmode="decimal" min="0" step="1" placeholder="e.g. 10"></label>
               <label id="m-bal-wrap">Current balance (Tk)<input id="m-balance" type="number" inputmode="decimal" min="0" step="1" placeholder="1120"></label>
             </div>
-            <div class="hint" style="margin-top:-4px">Both are printed on your bill: "Max demand (kW)" and "Meter rent". Leave them empty if you don't know, or read your bill to fill them in.</div>
+            <div class="hint" style="margin-top:-4px">Both are printed on your bill: "Max demand (kW)" and "Meter rent". Leave them empty if you don't know.</div>
           </div>
           <div class="card est" id="m-est" data-dyn></div>
         </div>
@@ -159,13 +159,12 @@
 
     <!-- Read my meter -->
     <section id="v-read" hidden>
-      <div class="topline"><div><h1 class="h-page">Read my meter</h1><p class="sub">A photo of the meter display or of your electricity bill. Your photo is read once and never stored.</p></div></div>
+      <div class="topline"><div><h1 class="h-page">Read my meter</h1><p class="sub">A photo of the meter display gives your real use. Your photo is read once and never stored.</p></div></div>
       <div class="meter-grid">
         <div class="col">
           <div class="card">
-            <div class="seg" id="r-mode" role="tablist"><button type="button" data-mode="meter" class="on" role="tab">📟 Meter display</button><button type="button" data-mode="bill" role="tab">🧾 Electricity bill</button></div>
             <label>Which meter?<select id="r-meter" data-dyn></select></label>
-            <div class="shot" id="r-shot"><img id="r-prev" alt="Your photo" hidden><span id="r-ph" data-dyn>Fill the frame with the meter's display. Avoid glare and hold steady.</span></div>
+            <div class="shot" id="r-shot"><img id="r-prev" alt="Your meter photo" hidden><span id="r-ph">Fill the frame with the meter's display. Avoid glare and hold steady.</span></div>
             <div class="two">
               <label class="btn ghost filebtn">📷 Take photo<input type="file" id="r-cam" accept="image/*" capture="environment"></label>
               <label class="btn ghost filebtn">🖼️ From gallery<input type="file" id="r-gal" accept="image/*"></label>
@@ -185,7 +184,6 @@
             <div class="err" id="r-ferr" role="alert" data-dyn></div>
             <button class="btn" id="r-save" type="submit">Save reading ✓</button>
           </form>
-          <div class="card" id="f-bill" hidden data-dyn></div>
           <div class="card" id="r-history" data-dyn></div>
         </div>
       </div>
