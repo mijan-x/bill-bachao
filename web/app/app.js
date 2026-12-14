@@ -235,14 +235,23 @@ $("a-code-btn").addEventListener("click", async () => {
   } catch (x) { $("a-code-err").textContent = x.message; }
   finally { $("a-code-btn").disabled = false; }
 });
-$("d-confirm").addEventListener("input", (e) => ($("d-btn").disabled = e.target.value.trim().toLowerCase() !== (S.profile?.username ?? "\u0000")));
+// The current password is checked by signing in again with it before anything sensitive happens.
+async function currentPasswordOk(pw) {
+  if (S.user?.is_anonymous) return null;
+  if (!pw) return T("Enter your current password.");
+  const { error } = await sb.auth.signInWithPassword({ email: loginEmail(S.profile.username), password: pw });
+  return error ? T(error.status === 429 ? "Too many tries. Wait a few minutes." : "Current password is wrong.") : null;
+}
+const delReady = () => ($("d-btn").disabled = $("d-confirm").value.trim().toLowerCase() !== (S.profile?.username ?? "\u0000") || (!S.user?.is_anonymous && !$("d-cur").value));
+$("d-confirm").addEventListener("input", delReady); $("d-cur").addEventListener("input", delReady);
 $("d-btn").addEventListener("click", async () => {
   $("d-err").textContent = ""; $("d-btn").disabled = true;
   try {
+    const bad = await currentPasswordOk($("d-cur").value); if (bad) throw new Error(bad);
     await callAccount({ action: "delete", confirm: $("d-confirm").value });
     await sb.auth.signOut({ scope: "local" });
     S.meters = []; S.profile = null; AG.msgs = []; stopSpeaking(); $("dlg-del").close();
-    $("d-confirm").value = ""; $("a-code").hidden = true; $("a-code").textContent = "";
+    $("d-confirm").value = $("d-cur").value = ""; $("a-code").hidden = true; $("a-code").textContent = "";
     showAuth("v-signup"); $("s-err").textContent = T("Your account and all its data were deleted.");
   } catch (x) { $("d-err").textContent = x.message; $("d-btn").disabled = false; }
 });
@@ -252,10 +261,12 @@ $("f-pw").addEventListener("submit", async (e) => {
   err.textContent = ok.textContent = "";
   const pwErr = passwordProblem(pw, S.profile?.username ?? ""); if (pwErr) return (err.textContent = pwErr);
   $("p-btn").disabled = true;
+  const bad = await currentPasswordOk($("p-cur").value);
+  if (bad) { $("p-btn").disabled = false; return (err.textContent = bad); }
   const { error } = await sb.auth.updateUser({ password: pw });
   $("p-btn").disabled = false;
   if (error) return (err.textContent = T(error.message.includes("different") ? "Use a different password from the current one." : "Could not change the password."));
-  $("p-new").value = ""; ok.textContent = T("Password changed.");
+  $("p-new").value = $("p-cur").value = ""; ok.textContent = T("Password changed.");
 });
 $("h-out").addEventListener("click", async () => {
   await sb.auth.signOut({ scope: "local" });
@@ -515,7 +526,13 @@ $("a-meters").addEventListener("click", (e) => {
   const r = e.target.closest("[data-read]"); if (r) openRead(r.dataset.read);
 });
 // Account settings open in dialogs; closing one clears what was typed in it.
-document.querySelectorAll("[data-dlg]").forEach((b) => b.addEventListener("click", () => $(b.dataset.dlg).showModal()));
+document.querySelectorAll("[data-dlg]").forEach((b) => b.addEventListener("click", () => {
+  const demo = !!S.user?.is_anonymous; // a demo household has no password
+  ["p-cur-l", "d-cur-l"].forEach((id) => ($(id).hidden = demo));
+  $("p-cur").value = $("d-cur").value = ""; $("p-err").textContent = $("p-ok").textContent = $("d-err").textContent = "";
+  $("d-confirm").value = ""; $("d-btn").disabled = true;
+  $(b.dataset.dlg).showModal();
+}));
 document.querySelectorAll("dialog.dlg").forEach((d) => {
   d.addEventListener("click", (e) => { if (e.target === d || e.target.closest("[data-close]")) d.close(); });
   d.addEventListener("close", () => {
