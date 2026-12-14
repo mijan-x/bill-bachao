@@ -68,7 +68,7 @@ Bill Bachao turns the meter and the household's own appliances into a plan.
 | Estimate and cut your bill | Bill breakdown (energy, VAT, demand charge), a "what if I run the AC one hour less" calculator, and ranked saving ideas |
 | Skip typing numbers | Photo of the meter becomes the reading (kWh, or the prepaid balance) |
 | See what you used | A new meter photo a few days later shows the kWh used since the last reading and the daily average |
-| Avoid the peak | A nightly 7 to 11 PM challenge built from your own appliances |
+| Avoid the peak | A nightly 7 to 11 PM challenge built from your own appliances. Units you use less come off that meter's monthly estimate and bill; use moved after 11 PM is shown separately, because it eases the peak but does not lower a home bill (home rates are the same at every hour) |
 | Decide with the weather | Forecast for your upazila turned into appliance tips, with a heat-safety rule |
 | Explore solar | Four battery-backed choices (cover all my units, cover my daytime use, start small, or a custom size from 4 lead-acid and 4 lithium batteries), priced from in-stock listings on Bangladesh seller sites, with the energy it makes a day and the monthly saving. Each option is picked by searching every compatible battery, inverter and panel combination in the price book |
 | Ask in your own words | Energy agent in Bangla, English or Banglish, typed or spoken |
