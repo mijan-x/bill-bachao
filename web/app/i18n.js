@@ -193,6 +193,7 @@ const BN = {
   "At {p} kWh a day you stay under the next slab this month. Projected: {n} kWh.": "দিনে {p} ইউনিট হারে এ মাসে পরের স্ল্যাবের নিচেই থাকবেন। সম্ভাব্য: {n} ইউনিট।",
   "📏 From your meter readings: {a} kWh a day. Your appliance list explains {b} kWh a day.": "📏 মিটার রিডিং অনুযায়ী দিনে {a} ইউনিট। আপনার যন্ত্রের তালিকা থেকে দিনে {b} ইউনিটের হিসাব মেলে।",
   "{n} kWh a month": "মাসে {n} ইউনিট",
+  "Now Tk {a}/kWh · Tk {b} after {e} kWh ({n} left)": "এখন {a} টাকা/ইউনিট · {e} ইউনিটের পর {b} টাকা ({n} বাকি)",
   "Close to the next slab.": "পরের স্ল্যাবের কাছাকাছি।",
   "You are about {n} kWh under the {e}-unit slab. Units above it cost Tk {r} each.": "{e} ইউনিটের স্ল্যাব থেকে প্রায় {n} ইউনিট নিচে আছেন। এর বেশি প্রতি ইউনিট ৳{r}।",
   "{n} kWh a month at Tk {r} per kWh": "মাসে {n} ইউনিট, প্রতি ইউনিট ৳{r}",

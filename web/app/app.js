@@ -392,8 +392,8 @@ function meterCard(m) {
     main = `<div class="big"><span class="cur">${T("Tk")}</span><b>${n0(x.bill.total)}</b><span class="unit">${T("estimated this month")}</span></div>`;
     if (edge != null) {
       main += `<div><div class="bar"><i style="width:${Math.min(100, (x.month / edge) * 100)}%"></i></div><div class="barlbl"><span>${T("{n} kWh a month", { n: n0(x.month) })}</span><span>${T("Next slab at {n} kWh", { n: n0(edge) })}</span></div></div>`;
-      const close = x.bill.toNext <= Math.max(15, edge * 0.1);
-      main += `<div class="note ${close ? "red" : "amber"}">⚡ <span>${close ? `<b>${T("Close to the next slab.")}</b> ` : ""}${T("You are about {n} kWh under the {e}-unit slab. Units above it cost Tk {r} each.", { n: n0(x.bill.toNext), e: n0(edge), r: nf(nextRate, 2) })}</span></div>`;
+      const close = x.bill.toNext <= Math.max(15, edge * 0.1), nowRate = E.marginalRate(m.category, x.month, S.tariffs);
+      main += `<div class="note ${close ? "red" : "amber"}">⚡ <span>${T("Now Tk {a}/kWh · Tk {b} after {e} kWh ({n} left)", { a: nf(nowRate, 2), b: nf(nextRate, 2), e: n0(edge), n: n0(x.bill.toNext) })}</span></div>`;
     } else {
       main += `<div class="barlbl"><span>${T("{n} kWh a month at Tk {r} per kWh", { n: n0(x.month), r: nf(x.bill.rate, 2) })}</span></div>`;
     }
