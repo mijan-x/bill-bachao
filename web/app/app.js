@@ -1237,3 +1237,5 @@ async function route() {
 
 buildDistricts(); updateEyes(); renderPrefs(); applyStatic(); $("r-read").textContent = T("Read the meter →");
 route().catch((x) => { console.error(x); showAuth("v-signup"); });
+
+document.addEventListener("keydown", (e) => { const d = e.target.closest?.(".privacy[data-go]"); if (d && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); d.click(); } });
