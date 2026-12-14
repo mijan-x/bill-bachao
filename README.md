@@ -70,7 +70,7 @@ Bill Bachao turns the meter and the household's own appliances into a plan.
 | See what you used | A new meter photo a few days later shows the kWh used since the last reading and the daily average |
 | Avoid the peak | A nightly 7 to 11 PM challenge built from your own appliances. Units you use less come off that meter's monthly estimate and bill; use moved after 11 PM is shown separately, because it eases the peak but does not lower a home bill (home rates are the same at every hour) |
 | Decide with the weather | Forecast for your upazila turned into appliance tips, with a heat-safety rule |
-| Explore solar | Four battery-backed choices (cover all my units, cover my daytime use, start small, or a custom size from 4 lead-acid and 4 lithium batteries), priced from in-stock listings on Bangladesh seller sites, with the energy it makes a day and the monthly saving. Each option is picked by searching every compatible battery, inverter and panel combination in the price book |
+| Explore solar | Four battery-backed choices (cover all my units, cover my daytime use, start small, or a custom size from 4 lead-acid and 4 lithium batteries), priced from in-stock listings on Bangladesh seller sites, with the energy it makes a day and the monthly saving. The lead-acid bank is the most 2.4 kWh units that fit the need, with one 620 W panel per unit and an inverter at the battery's voltage; lithium is only in the custom size |
 | Ask in your own words | Energy agent in Bangla, English or Banglish, typed or spoken |
 
 **Scope, in order of priority:** homes first. Shops are in **beta**. Industry and agriculture are shown as **coming soon** and give only rough estimates. See [Real vs estimated data](#real-vs-estimated-data).
@@ -84,7 +84,7 @@ Bill Bachao turns the meter and the household's own appliances into a plan.
 <td width="33%" valign="top">
 
 **1. Intelligent energy dashboard**<br>
-Projected bill, units used so far, slab position with days until you cross the next slab, appliance breakdown, and the easiest saving.
+Projected bill, units used so far, appliance breakdown and the easiest saving. One line shows the rate you pay now, the next slab's rate, where it starts and how many units are left. Daily estimate, monthly units, evening share and taka all come from the same month.
 
 </td>
 <td width="33%" valign="top">
@@ -116,7 +116,7 @@ Open-Meteo forecast for your upazila, cached for 3 hours. In dangerous heat (fee
 <td valign="top">
 
 **6. Peak-hour challenges**<br>
-Actions from your own appliances that move use out of 7 to 11 PM, with a kWh target and a streak.
+Actions from your own appliances for 7 to 11 PM. The goal and the "kWh saved this month" box count only units used less, the ones that change the bill and the dashboard's kWh a month, daily estimate and taka. Use moved after 11 PM lowers the evening share only. Tonight's streak is kept.
 
 </td>
 </tr>
@@ -124,7 +124,7 @@ Actions from your own appliances that move use out of 7 to 11 PM, with a kWh tar
 <td valign="top">
 
 **7. Solar calculator**<br>
-Three ready choices plus a custom size (pick one of 4 lead-acid or 4 lithium batteries and 1 to 6 panels; the inverter is matched to the battery), each with a battery: shows the cost of each part, installation at about 4% of the equipment (up to 5% for large systems), and the kWh it can make a day. Priced from a refreshable price book of Bangladesh seller listings.
+Three ready choices (cover all my units, daytime use, start small) plus a custom size (pick one of 4 lead-acid or 4 lithium batteries and 1 to 6 panels; the inverter is matched to the battery), each with a battery: shows the cost of each part, installation at about 4% of the equipment (up to 5% for large systems), and the kWh it can make a day. Priced from a refreshable price book of Bangladesh seller listings.
 
 </td>
 <td valign="top">
@@ -144,13 +144,13 @@ Balance and days left from balance readings and recharges, with a low-balance wa
 <td valign="top">
 
 **10. Bangla and English interface**<br>
-One switch changes the whole app, numbers and dates included. Light and dark theme. Phone, tablet and desktop layouts.
+One switch changes the whole app, numbers and dates included. Light and dark theme. Phone, tablet and desktop layouts: two columns from 1240 px wide, one column below that, with the two "where it goes" cards side by side on tablets.
 
 </td>
 <td valign="top">
 
 **Account and privacy**<br>
-Username and password only. One-time recovery codes. "Delete my data" removes everything.
+Username and password only. One-time recovery codes. Changing the password and "Delete my data" (which removes everything) both ask for your password first. The profile row and privacy note in the sidebar open the Account page.
 
 </td>
 <td valign="top">
@@ -180,7 +180,7 @@ Speak your question (automatic Bangla or English detection). Answers are read al
 |:--:|:--:|:--:|
 | <img src="docs/screenshots/phone-dashboard.jpg" alt="Phone dashboard" width="240"> | <img src="docs/screenshots/phone-prepaid.jpg" alt="Prepaid meter on a phone" width="240"> | <img src="docs/screenshots/phone-agent.jpg" alt="Energy agent on a phone" width="240"> |
 
-<sub>Screenshots were captured on 8 December 2026 with a test account and typed-in readings. Some labels have changed since (for example the Beta pill on shop meters and the estimate notes). A walkthrough is in [`docs/demo-script.md`](docs/demo-script.md).</sub>
+<sub>Screenshots were captured on 8 December 2026 with a test account and typed-in readings. Some of it has changed since: the Beta pill on shop meters, the one-line slab note with the current and next rate, the simpler challenge card (goal and totals count only units used less), the layout breakpoints and the Account dialogs. A walkthrough is in [`docs/demo-script.md`](docs/demo-script.md).</sub>
 
 ---
 
@@ -197,7 +197,7 @@ flowchart LR
   F --> G
   G --> H[Saving ideas and<br/>weather tips]
   H --> I[Tonight's 7 to 11 PM<br/>challenge]
-  G --> J[Go solar<br/>3 battery-backed options]
+  G --> J[Go solar<br/>3 battery-backed options<br/>+ custom size]
   G --> K[Ask the energy agent<br/>Bangla, English, Banglish]
 ```
 
@@ -337,7 +337,7 @@ flowchart TB
 | Key protection | The browser holds only the Supabase publishable key. Model keys and the service role key are Supabase secrets, never in the repo. `.env` is git-ignored. |
 | Meter photos | Not stored. Only a hash is returned. |
 | Voice recordings | Not stored. Signed-in users only. |
-| Accounts | No email or phone. Recovery codes are stored only as a SHA-256 hash in a table browsers cannot read. "Delete my data" removes the login and all rows. |
+| Accounts | No email or phone. Recovery codes are stored only as a SHA-256 hash in a table browsers cannot read. "Delete my data" removes the login and all rows. Changing the password and deleting data ask for the current password, checked by signing in again with it. |
 | AI response limits | The agent may state only tool figures, uses "could save", and flags unverified rates. |
 | Rate limiting | Daily limits through a database function: agent 60 questions per user and 2,000 overall; meter photos 20 per network address and 300 overall; voice 120 per user and 3,000 overall; password recovery 10 tries per network a day. |
 | Browser headers | Content security policy, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy` (camera and microphone for this site only). |
@@ -346,6 +346,7 @@ flowchart TB
 
 - No CAPTCHA on anonymous sign-in; the daily limits cap abuse for now.
 - Leaked-password protection is a Supabase dashboard setting that is not turned on yet.
+- The password check before changing it or deleting data runs in the browser. It is not repeated on the server yet, so someone who already holds a login session and calls the account service directly could skip it.
 - No independent security audit.
 
 ---
@@ -424,7 +425,7 @@ A price changes only when a complete, in-stock, compatible listing is cheaper; a
 
 | Suite | Command | What it checks |
 |---|---|---|
-| Engine, `tests/energy.test.js` | `node --test tests/energy.test.js` | Home, business and agriculture bills; slab guard; prepaid balance and days left; what-if; readings to daily use and month projection; weather tips and the heat-safety rule; challenge actions and streak; the solar model, and the three battery-backed options (battery always included, conservative battery tier, panels below the battery size, matching inverter, installation 3% to 5%, missing prices, the options differing for typical homes, daytime meeting its target) and Custom's 4 lead-acid and 4 lithium batteries with their panel limits; tariff rows from the database; and that the engine copies in `web/app/` and `supabase/functions/agent/` are identical to `shared/energy.js`. |
+| Engine, `tests/energy.test.js` | `node --test tests/energy.test.js` | Home, business and agriculture bills; slab guard; prepaid balance and days left; what-if; readings to daily use and month projection; weather tips and the heat-safety rule; challenge actions and streak; the solar model: the lead-acid bank in 2.4 kWh units (for example 8 kWh gives 4.8 + 2.4), the daytime and 25% needs with the 2.4 kWh minimum, one panel per unit, the inverter's voltage, installation 4% rising to 5%, missing prices, and Custom's 4 lead-acid and 4 lithium batteries with 1 to 6 panels; tariff rows from the database; and that the engine copies in `web/app/` and `supabase/functions/agent/` are identical to `shared/energy.js`. |
 | Prototype logic, `tests/logic.test.js` | `node --test tests/logic.test.js` | Home tariff slabs, VAT and demand charge, the first prototype's twin and its safety rules (for example no challenge in dangerous heat), and that Python and JavaScript agree (412 units gives Tk 3,684.58). |
 | Python, `tests/test_*.py` | `pytest -q` | The first prototype's tariff, twin and Slab Guard maths, its FastAPI endpoints (including the refusal to guess a meter reading without a key), its MCP server, and the solar price-book rules (cheaper compatible in-stock listings only; unverifiable prices kept and flagged; lead-acid banks follow their unit battery). |
 
