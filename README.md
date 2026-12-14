@@ -15,7 +15,7 @@ An AI energy assistant for electricity users in Bangladesh. It reads your meter 
 ![Finalist](https://img.shields.io/badge/International%20AI%20Builders%20Congress%202026-Finalist-2ee67a?labelColor=0a1226)
 ![Track](https://img.shields.io/badge/Track-ClimateSphere%20AI%20%C2%B7%20Energy%20Brain-5fd7ee?labelColor=0a1226)
 ![Team](https://img.shields.io/badge/Team-JU__Segfault-5fd7ee?labelColor=0a1226)
-![Tests](https://img.shields.io/badge/tests-78%20JS%20%2B%2024%20Python%20passing-2ee67a?labelColor=0a1226)
+![Tests](https://img.shields.io/badge/tests-80%20JS%20%2B%2025%20Python%20passing-2ee67a?labelColor=0a1226)
 
 [Live app](https://bill-bachao-navy.vercel.app) &nbsp;|&nbsp; [Features](#key-features) &nbsp;|&nbsp; [Screenshots](#product-showcase) &nbsp;|&nbsp; [Architecture](#system-architecture) &nbsp;|&nbsp; [AI engineering](#ai-engineering) &nbsp;|&nbsp; [Real vs estimated](#real-vs-estimated-data) &nbsp;|&nbsp; [Run it](#getting-started) &nbsp;|&nbsp; [Team](#team-ju_segfault)
 
@@ -68,7 +68,7 @@ Bill Bachao turns the meter and the household's own appliances into a plan.
 | Estimate and cut your bill | Bill breakdown (energy, VAT, demand charge), a "what if I run the AC one hour less" calculator, and ranked saving ideas |
 | Skip typing numbers | Photo of the meter becomes the reading (kWh, or the prepaid balance) |
 | See what you used | A new meter photo a few days later shows the kWh used since the last reading and the daily average |
-| Avoid the peak | A nightly 7 to 11 PM challenge built from your own appliances. Units you use less come off that meter's monthly estimate and bill; use moved after 11 PM is shown separately, because it eases the peak but does not lower a home bill (home rates are the same at every hour) |
+| Avoid the peak | A nightly 7 to 11 PM challenge built from your own appliances. The goal counts units used less, and those come off that meter's kWh a month, daily estimate and bill. Use moved after 11 PM eases the peak and lowers the evening share, but not a home bill (home rates are the same at every hour) |
 | Decide with the weather | Forecast for your upazila turned into appliance tips, with a heat-safety rule |
 | Explore solar | Four battery-backed choices (cover all my units, cover my daytime use, start small, or a custom size from 4 lead-acid and 4 lithium batteries), priced from in-stock listings on Bangladesh seller sites, with the energy it makes a day and the monthly saving. The lead-acid bank is the most 2.4 kWh units that fit the need, with one 620 W panel per unit and an inverter at the battery's voltage; lithium is only in the custom size |
 | Ask in your own words | Energy agent in Bangla, English or Banglish, typed or spoken |
@@ -169,18 +169,18 @@ Speak your question (automatic Bangla or English detection). Answers are read al
 | Dashboard | Go solar | Energy agent (Bangla) |
 |:--:|:--:|:--:|
 | <img src="docs/screenshots/desktop-dashboard.jpg" alt="Desktop dashboard with projected bill and appliance breakdown"> | <img src="docs/screenshots/desktop-solar.jpg" alt="Solar calculator"> | <img src="docs/screenshots/desktop-agent-bangla.jpg" alt="Energy agent answering in Bangla"> |
-| Projected bill, slab warning, appliance share | System size, battery, cost and payback | Bangla answer from the user's own meter data |
+| Projected bill, current and next slab rate, appliance share | Battery bank, panels, inverter and the cost of each part | Bangla answer from the user's own meter data |
 
 | Read my meter | Weather and tonight's challenge |
 |:--:|:--:|
 | <img src="docs/screenshots/desktop-read-meter.jpg" alt="Meter photo reading screen"> | <img src="docs/screenshots/desktop-weather-challenge.jpg" alt="Weather tips and tonight's peak-hour challenge"> |
-| Photo or typed numbers become a checked reading | Forecast tips and the 7 to 11 PM challenge |
+| Photo or typed numbers become a checked reading | Forecast tips and the 7 to 11 PM challenge (goal in units used less) |
 
 | Phone: dashboard | Phone: prepaid meter | Phone: agent |
 |:--:|:--:|:--:|
-| <img src="docs/screenshots/phone-dashboard.jpg" alt="Phone dashboard" width="240"> | <img src="docs/screenshots/phone-prepaid.jpg" alt="Prepaid meter on a phone" width="240"> | <img src="docs/screenshots/phone-agent.jpg" alt="Energy agent on a phone" width="240"> |
+| <img src="docs/screenshots/phone-dashboard.jpg" alt="Phone dashboard in Bangla" width="240"> | <img src="docs/screenshots/phone-prepaid.jpg" alt="Prepaid meter on a phone" width="240"> | <img src="docs/screenshots/phone-agent.jpg" alt="Energy agent on a phone" width="240"> |
 
-<sub>Screenshots were captured on 8 December 2026 with a test account and typed-in readings. Some of it has changed since: the Beta pill on shop meters, the one-line slab note with the current and next rate, the simpler challenge card (goal and totals count only units used less), the layout breakpoints and the Account dialogs. A walkthrough is in [`docs/demo-script.md`](docs/demo-script.md).</sub>
+<sub>Dashboard, Go solar, Read my meter, weather and challenge, and both phone dashboards were captured on 14 December 2026 from the current code with a test household (Belkuchi, Sirajganj). The two energy agent screenshots are from 8 December 2026 and show a real answer from the live agent. A walkthrough is in [`docs/demo-script.md`](docs/demo-script.md).</sub>
 
 ---
 
@@ -205,9 +205,9 @@ flowchart LR
 2. **Add meters**: home (main use), shop (beta). Prepaid or postpaid.
 3. **Configure appliances** from the catalog, with hours a day.
 4. **Upload a meter photo or type the reading.** Two readings a few days apart give measured daily use.
-5. **See consumption and the bill estimate**, with a warning before you cross into a dearer slab.
+5. **See consumption and the bill estimate**, with the rate you pay now, the next slab's rate and how many units are left before it.
 6. **Get personal recommendations**: the easiest saving, weather tips, what-if.
-7. **Join tonight's peak-hour challenge.**
+7. **Join tonight's peak-hour challenge.** Units you use less come straight off the month's estimate and bill.
 8. **Explore solar**: pick cover all, daytime, start small or a custom size; every system includes a battery.
 
 ---
@@ -368,7 +368,7 @@ Every figure in the app is an **estimate, not your official bill**. The app says
 | Solar: frames, cables and protection (Tk 3,000 + Tk 4,000 per kW) | **Estimate, needs verification.** |
 | Solar: installation | About 4% of the equipment subtotal for lower totals, rising to 5% from Tk 400,000 (base share configurable between 3% and 5%). |
 | Solar sizing | Project rule, not an engineering formula. The need is a daily figure in kWh: all daily units (cover all), daytime units (daytime; the share comes from the appliance times of day), or 25% of daily units (start small). The lead-acid bank is the most 2.4 kWh units that do not exceed the need, built from the largest packs first (8 kWh a day gives 4.8 + 2.4); a need under 2.4 gets one unit. Panels (620 W): one per 2.4 kWh unit. The inverter has the voltage of the bank's largest pack. Lithium is offered in Custom only. |
-| Solar: Tk 10.50 export price and solar loan | Kept in the engine, but **not counted in the app's three options**: they use off-grid hybrid inverters (self-use with a battery), which do not export. |
+| Solar: Tk 10.50 export price and solar loan | Kept in the engine, but **not counted in the app's options**: they use off-grid hybrid inverters (self-use with a battery), which do not export. |
 | Home bill formula | Energy at the slab rates (rounded to the taka) + Tk 42 × max-demand kW + meter rent + 5% VAT on those three (rounded). Matches the 7 real bills above and six sample bills of a third-party calculator. |
 | Weather | Real forecast data from Open-Meteo, cached 3 hours. |
 | Meter OCR | Tested on **2 photos of real meters and 1 DPDC bill**. A small test: more meters, lighting and angles are still to be tested. |
@@ -440,7 +440,7 @@ Current result: **80 JavaScript and 25 Python tests pass.** There are no automat
 - Estimates are not official bills. The home formula matches 7 real Palli Bidyut bills to the taka, but bills from other distributors (DPDC, DESCO, NESCO) and prepaid meters are not checked yet.
 - Industry and agriculture are coming soon; shops are in beta; industry tariffs are placeholders.
 - Meter reading has been tested on only a few photos.
-- The natural Bangla voice is off (free Google quota). Bangla read-aloud depends on a Bangla voice on the user's device.
+- Read-aloud uses Gemini's free quota; when it runs out the app falls back to the device voice, which may be missing or robotic for Bangla.
 - No CAPTCHA on anonymous sign-in.
 - The AI models are third-party services and can fail or change.
 - Meter photos are only checked by the model and a sanity check; a wrong reading can still happen.
@@ -449,7 +449,7 @@ Current result: **80 JavaScript and 25 Python tests pass.** There are no automat
 
 - Check DPDC, DESCO, NESCO and prepaid bills the same way.
 - Verify demand charges and the industry tariff against the BERC order.
-- Re-enable the natural Bangla voice once there is paid quota.
+- Paid voice quota so natural Bangla read-aloud never falls back to the device voice.
 - Test meter reading on more meters, lighting and angles.
 - Leaked-password protection and a CAPTCHA.
 - Shop, industry and farm features after households are solid.
