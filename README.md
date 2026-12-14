@@ -124,7 +124,7 @@ Actions from your own appliances that move use out of 7 to 11 PM, with a kWh tar
 <td valign="top">
 
 **7. Solar calculator**<br>
-Three ready choices plus a custom size (pick the panels and the battery; the inverter is matched), each with a battery: shows the cost of each part, installation at 4% of the equipment, and the kWh it can make a day. Priced from a refreshable price book of Bangladesh seller listings.
+Three ready choices plus a custom size (pick one of 4 lead-acid or 4 lithium batteries and 1 to 6 panels; the inverter is matched to the battery), each with a battery: shows the cost of each part, installation at about 4% of the equipment (up to 5% for large systems), and the kWh it can make a day. Priced from a refreshable price book of Bangladesh seller listings.
 
 </td>
 <td valign="top">
@@ -365,8 +365,8 @@ Every figure in the app is an **estimate, not your official bill**. The app says
 | Solar: sun hours (about 4.5 kWh/m² a day) | Sourced |
 | Solar: battery, inverter and panel prices | **Seller listings checked 13 Dec 2026** (Solar24, GP Tech BD, Solaric Watt, BDStall; IPS Bazar BD and BD Solar Energy compared). Only in-stock, complete, compatible listings count; the cheapest per product is used. The 4.8, 9.6 and 19.2 kWh lead-acid banks are 2, 4 and 8 of the listed 12 V 200 Ah tubular battery at its price each (the price script keeps them in step). Stored with seller, URL and date in `solar_prices` (`data/solar-prices/`). **Not installer quotes.** |
 | Solar: frames, cables and protection (Tk 3,000 + Tk 4,000 per kW) | **Estimate, needs verification.** |
-| Solar: installation | 4% of the equipment subtotal (configurable between 3% and 5%). |
-| Solar sizing | Project rule, not an engineering formula. Every combination of battery, same-voltage inverter and panel count is tried (panels below the battery's kWh number, inverter at least the panel kW). Cover all and daytime use a conservative battery tier (the size at or below the need; 2.4/2.56, 4.8/5.12 and 9.6/10.24 kWh count as one tier). **Start small**: the cheapest system of about 1 kW with an inverter at least 1.5x the panels. **Daytime**: the cheapest system whose panels reach the daytime use. **Cover all**: the most panels the tier allows, to the nearest panel of the need, never less than daytime. Cover all may cover only part of the use; when two options give the same system (very small homes), the app says so. |
+| Solar: installation | About 4% of the equipment subtotal for lower totals, rising to 5% from Tk 400,000 (base share configurable between 3% and 5%). |
+| Solar sizing | Project rule, not an engineering formula. The need is a daily figure in kWh: all daily units (cover all), daytime units (daytime; the share comes from the appliance times of day), or 25% of daily units (start small). The lead-acid bank is the most 2.4 kWh units that do not exceed the need, built from the largest packs first (8 kWh a day gives 4.8 + 2.4); a need under 2.4 gets one unit. Panels (620 W): one per 2.4 kWh unit. The inverter has the voltage of the bank's largest pack. Lithium is offered in Custom only. |
 | Solar: Tk 10.50 export price and solar loan | Kept in the engine, but **not counted in the app's three options**: they use off-grid hybrid inverters (self-use with a battery), which do not export. |
 | Home bill formula | Energy at the slab rates (rounded to the taka) + Tk 42 × max-demand kW + meter rent + 5% VAT on those three (rounded). Matches the 7 real bills above and six sample bills of a third-party calculator. |
 | Weather | Real forecast data from Open-Meteo, cached 3 hours. |
@@ -391,7 +391,7 @@ npx serve web/app
 **Tests**
 
 ```bash
-node --test tests/logic.test.js tests/energy.test.js     # 82 JavaScript tests
+node --test tests/logic.test.js tests/energy.test.js     # 80 JavaScript tests
 
 python -m venv .venv && source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r api/requirements.txt -r mcp/requirements.txt pytest
@@ -428,7 +428,7 @@ A price changes only when a complete, in-stock, compatible listing is cheaper; a
 | Prototype logic, `tests/logic.test.js` | `node --test tests/logic.test.js` | Home tariff slabs, VAT and demand charge, the first prototype's twin and its safety rules (for example no challenge in dangerous heat), and that Python and JavaScript agree (412 units gives Tk 3,684.58). |
 | Python, `tests/test_*.py` | `pytest -q` | The first prototype's tariff, twin and Slab Guard maths, its FastAPI endpoints (including the refusal to guess a meter reading without a key), its MCP server, and the solar price-book rules (cheaper compatible in-stock listings only; unverifiable prices kept and flagged; lead-acid banks follow their unit battery). |
 
-Current result: **82 JavaScript and 25 Python tests pass.** There are no automated end-to-end browser tests; the live app was checked by hand and with scripted sessions.
+Current result: **80 JavaScript and 25 Python tests pass.** There are no automated end-to-end browser tests; the live app was checked by hand and with scripted sessions.
 
 ---
 

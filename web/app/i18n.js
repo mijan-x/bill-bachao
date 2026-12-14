@@ -347,7 +347,7 @@ const BN = {
   "runs up to {k} kW": "{k} কিলোওয়াট পর্যন্ত চালায়",
   "Solar panels": "সোলার প্যানেল",
   "Frames, cables and safety switches": "ফ্রেম, তার ও সুরক্ষা সুইচ",
-  "Installation ({p}%)": "লাগানোর খরচ ({p}%)",
+  "Installation": "লাগানোর খরচ",
   "Total": "মোট",
   "Price to be confirmed: the seller could not be checked recently.": "দাম যাচাই বাকি: সম্প্রতি বিক্রেতার কাছে দাম মিলিয়ে দেখা যায়নি।",
   "Money over {y} years": "{y} বছরে টাকার হিসাব",

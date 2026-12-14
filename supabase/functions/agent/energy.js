@@ -319,117 +319,95 @@
       panels: list.filter(r => r.kind === "panel" && r.watts > 0).sort((x, y) => x.price / x.watts - y.price / y.watts || x.watts - y.watts),
     };
   }
-  // Conservative tier. Batteries within 15% of each other count as one tier (2.4 and 2.56 kWh are both "about 2.4 kWh";
-  // 4.8 and 5.12; 9.6 and 10.24). The tier is the largest one whose smallest battery is at or below the need (the number of
-  // kW of panels the need calls for), or the smallest tier if every battery is larger. Returns the largest kWh in that tier.
-  function floorTier(batteries, need) {
-    const sizes = [...new Set(batteries.map(b => b.kwh))].sort((x, y) => x - y), tiers = [];
-    for (const k of sizes) { const t = tiers[tiers.length - 1]; if (t && k <= t[0] * 1.15 + 1e-9) t.push(k); else tiers.push([k]); }
-    const fit = tiers.filter(t => t[0] <= need + 1e-9);
-    const t = fit.length ? fit[fit.length - 1] : tiers[0];
-    return { kwh: t[t.length - 1], tier: t };
+  // Daily need to a lead-acid bank. Every lead-acid pack is a whole number of 2.4 kWh units (2.4, 4.8, 9.6, 19.2), so the
+  // bank is the biggest number of units that does not go over the need (a need under 2.4 gets one unit), built from the
+  // largest packs first: a need of 8 gives 3 units = 4.8 + 2.4, not 9.6. Panels: one per unit (a 620 W panel takes about
+  // 4 to 5 hours to fill one unit). The inverter has the voltage of the largest pack and carries the panels.
+  const LEAD_UNIT_KWH = 2.4;
+  function leadPacks(book) {
+    const best = new Map();
+    for (const b of book.batteries) if (b.chemistry === "lead" && (!best.has(b.kwh) || b.price < best.get(b.kwh).price)) best.set(b.kwh, b);
+    return [...best.values()].sort((x, y) => y.kwh - x.kwh);
   }
-  // Every complete system the price book allows: a battery, an inverter of the battery's voltage that can take the panels
-  // (headroom = inverter kW / panel kW it must reach), and 1 or more panels whose total kW stays below the battery's kWh number.
-  function allSystems(book, cfg = {}, headroom = 1, maxKw = Infinity) {
-    const p = book.panels[0], out = [];
-    if (!p) return out;
-    const bos = (kw) => (cfg.bosFixed ?? 3000) + (cfg.bosPerKw ?? 4000) * kw;
-    for (const bat of book.batteries) for (const inv of book.inverters.filter(v => v.voltage === bat.voltage)) {
-      for (let n = 1; ; n++) {
-        const kw = (n * p.watts) / 1000;
-        if (kw >= bat.kwh - 1e-9 || kw * headroom > inv.kw + 1e-9 || kw > maxKw + 1e-9) break;
-        out.push({ battery: bat, inverter: inv, panel: p, panels: n, kw: Math.round(kw * 100) / 100, cost: bat.price + inv.price + n * p.price + bos(kw) });
-      }
-    }
-    return out;
+  function pickInverter(book, voltage, kw) {
+    const list = book.inverters.filter(v => v.voltage === voltage).sort((x, y) => x.kw - y.kw || x.price - y.price);
+    if (!list.length) return null;
+    const fit = list.find(v => v.kw + 1e-9 >= kw);
+    if (fit) return { inverter: fit, count: 1 };
+    const big = list[list.length - 1]; // more panels than the biggest inverter of that voltage takes: add inverters of the same size
+    return { inverter: big, count: Math.ceil(kw / big.kw - 1e-9) };
   }
-  const cheapest = (list) => list.reduce((b, s) => (!b || s.cost < b.cost - 1e-9 || (Math.abs(s.cost - b.cost) < 1e-9 && s.kw > b.kw) ? s : b), null);
-  // option: "cover" (all my units), "day" (my daytime use) or "small" (an entry system that can grow).
-  // inp: { monthKwh, daytimeShare }. cfg: { installPct (0.03 to 0.05, default 0.04), bosFixed, bosPerKw }.
-  // The battery for "cover" and "day" comes from the conservative floor tier of that option's need (floorTier).
-  //  - small: the cheapest complete system of about 1 kW or less whose inverter is at least 1.5x the panels (room to grow).
-  //  - day:   the cheapest system in its tier whose panels reach the daytime use; if none can, the most solar the tier allows.
-  //  - cover: the most panels the tier allows up to the need, rounded to the nearest panel (at least one), never less solar than "day";
-  //           it may still cover only part of the use (meetsNeed false).
+  function leadSystem(book, needKwh) {
+    const packs = leadPacks(book), p = book.panels[0];
+    if (!packs.length || !p) return null;
+    const unit = packs[packs.length - 1].kwh; // the smallest pack: 2.4 kWh
+    if (Math.abs(unit - LEAD_UNIT_KWH) > 1e-6 || packs.some(b => Math.abs(b.kwh / unit - Math.round(b.kwh / unit)) > 1e-6)) return null;
+    let left = Math.max(1, Math.floor(needKwh / unit + 1e-9));
+    const n = left, chosen = [];
+    for (const b of packs) { const u = Math.round(b.kwh / unit); while (left >= u) { chosen.push(b); left -= u; } }
+    const kw = Math.round(((n * p.watts) / 1000) * 100) / 100, big = chosen[0];
+    const iv = pickInverter(book, big.voltage, kw);
+    return iv && { batteries: chosen, inverter: iv.inverter, invCount: iv.count, panel: p, panels: n, kw };
+  }
+  // option: "cover" (all my daily units), "day" (my daytime units) or "small" (a quarter of my daily units).
+  // inp: { monthKwh, daytimeShare }. cfg: { installPct (base share, 0.03 to 0.05, default 0.04), bosFixed, bosPerKw }.
   function solarRecommend(option, inp, rows, a, cfg = {}) {
     const book = priceBook(rows);
     if (!book.batteries.length || !book.inverters.length || !book.panels.length) return null;
     const perKwDay = a.sunHours * a.performanceRatio, dayKwh = (inp.monthKwh * 12) / 365;
     const share = Math.max(0, Math.min(1, inp.daytimeShare ?? 0.6));
-    const target = option === "small" ? null : option === "day" ? dayKwh * share : dayKwh;
-    const all = allSystems(book, cfg);
-    if (!all.length) return null;
-    const inTier = (needKw) => { const t = floorTier(book.batteries, needKw).kwh; return all.filter(s => s.battery.kwh <= t + 1e-9); };
-    const most = (list) => { const top = Math.max(...list.map(s => s.kw)); return cheapest(list.filter(s => s.kw >= top - 1e-9)); };
-    const pickDay = () => {
-      const need = (dayKwh * share) / perKwDay, list = inTier(need), meet = list.filter(s => s.kw >= need * 0.95 - 1e-9);
-      return meet.length ? cheapest(meet) : most(list);
-    };
-    let sys;
-    if (option === "small") sys = cheapest(allSystems(book, cfg, 1.5, 1.3)) || cheapest(all);
-    else if (option === "day") sys = pickDay();
-    else {
-      const half = book.panels[0].watts / 2000; // panels to the nearest whole panel: at most half a panel over the need
-      const need = dayKwh / perKwDay, list = inTier(need), under = list.filter(s => s.kw <= need + half + 1e-9);
-      sys = under.length ? most(under) : cheapest(list.filter(s => s.panels === 1));
-      const d = pickDay();
-      if (d && d.kw > sys.kw + 1e-9) sys = d; // "cover all" never gets less solar than "daytime"
-    }
+    const target = option === "small" ? dayKwh * 0.25 : option === "day" ? dayKwh * share : dayKwh;
+    const sys = leadSystem(book, target);
     if (!sys) return null;
-    return priceSystem(option, sys, cfg, { needKw: target == null ? null : target / perKwDay, perKwDay, target });
+    return priceSystem(option, sys, cfg, { needKw: target / perKwDay, perKwDay, target });
   }
-  // Costs of a chosen set of parts: equipment (battery, inverter, panels, frames and cables) and installation as a share of it.
+  // Installation: about 4% of the equipment for lower totals, rising to 5% from Tk 400,000 (more days of work), never outside 3% to 5%.
+  function installShare(equipment, base = 0.04) {
+    const b = Math.max(0.03, Math.min(0.05, base == null || isNaN(+base) ? 0.04 : +base));
+    const f = Math.max(0, Math.min(1, (equipment - 150000) / 250000));
+    return Math.round(Math.min(0.05, b + f * 0.01) * 10000) / 10000;
+  }
+  // Costs of a chosen set of parts: equipment (batteries, inverters, panels, frames, cables and switches) and installation.
+  // sys: { batteries: [pack, ...], inverter, invCount, panel, panels, kw }.
   function priceSystem(option, sys, cfg, { needKw = null, perKwDay, target = null }) {
-    const pct = Math.max(0.03, Math.min(0.05, cfg.installPct == null ? 0.04 : +cfg.installPct));
-    const other = Math.round((cfg.bosFixed ?? 3000) + (cfg.bosPerKw ?? 4000) * sys.kw);
-    const parts = { battery: sys.battery.price, inverter: sys.inverter.price, panels: sys.panels * sys.panel.price, other };
+    const other = Math.round((cfg.bosFixed ?? 3000) + (cfg.bosPerKw ?? 4000) * sys.kw), cnt = sys.invCount || 1;
+    const bats = sys.batteries || [sys.battery], big = bats.reduce((m, b) => (b.kwh > m.kwh ? b : m), bats[0]);
+    const kwh = Math.round(bats.reduce((s, b) => s + b.kwh, 0) * 100) / 100;
+    const parts = { battery: bats.reduce((s, b) => s + b.price, 0), inverter: sys.inverter.price * cnt, panels: sys.panels * sys.panel.price, other };
     const equipment = parts.battery + parts.inverter + parts.panels + parts.other;
-    const installation = Math.round(equipment * pct);
+    const pct = installShare(equipment, cfg.installPct), installation = Math.round(equipment * pct);
     const dailyGen = sys.kw * perKwDay;
     return {
       option, needKw: needKw == null ? null : Math.round(needKw * 100) / 100, kw: sys.kw, panels: sys.panels, panelWatts: sys.panel.watts,
-      battery: { kwh: sys.battery.kwh, chemistry: sys.battery.chemistry, voltage: sys.battery.voltage, price: sys.battery.price, needsCheck: sys.battery.needsCheck },
-      inverter: { kw: sys.inverter.kw, voltage: sys.inverter.voltage, price: sys.inverter.price, needsCheck: sys.inverter.needsCheck },
+      battery: { kwh, chemistry: big.chemistry, voltage: big.voltage, price: parts.battery, needsCheck: bats.some(b => b.needsCheck), packs: bats.map(b => b.kwh) },
+      inverter: { kw: Math.round(sys.inverter.kw * cnt * 100) / 100, voltage: sys.inverter.voltage, price: parts.inverter, needsCheck: sys.inverter.needsCheck },
       parts, equipment, installPct: pct, installation, total: equipment + installation,
-      needsCheck: sys.battery.needsCheck || sys.inverter.needsCheck || sys.panel.needsCheck,
+      needsCheck: bats.some(b => b.needsCheck) || sys.inverter.needsCheck || sys.panel.needsCheck,
       // Average energy the panels make in a day (kWh/day), and whether that reaches the option's aim. Never promised.
       dailyKwh: Math.round(dailyGen * 10) / 10,
       meetsNeed: target == null ? null : dailyGen >= target * 0.95,
-      growRoomKw: Math.max(0, Math.round((sys.inverter.kw - sys.kw) * 100) / 100),
-      checkedOn: [sys.battery.verifiedOn, sys.inverter.verifiedOn, sys.panel.verifiedOn].filter(Boolean).sort()[0] || null,
+      growRoomKw: Math.max(0, Math.round((sys.inverter.kw * cnt - sys.kw) * 100) / 100),
+      checkedOn: [...bats.map(b => b.verifiedOn), sys.inverter.verifiedOn, sys.panel.verifiedOn].filter(Boolean).sort()[0] || null,
     };
-  }
-  // How many panels a battery can take: its inverter (largest one of the same voltage) must carry them, and their kW must stay
-  // below the battery's kWh number.
-  function panelLimits(book, bat) {
-    const p = book.panels[0];
-    if (!p || !bat) return { byInverter: 0, byBattery: 0, max: 0 };
-    const invKw = Math.max(0, ...book.inverters.filter(v => v.voltage === bat.voltage).map(v => v.kw));
-    const byInverter = Math.floor((invKw * 1000) / p.watts + 1e-9), byBattery = Math.max(0, Math.ceil((bat.kwh * 1000) / p.watts - 1e-9) - 1);
-    return { byInverter, byBattery, max: Math.min(byInverter, byBattery) };
   }
   // The batteries Custom offers: one of each size and chemistry (the cheapest), lead-acid first, small to large.
   function customBatteries(rows) {
     const book = priceBook(rows), seen = new Map();
     for (const b of book.batteries) { const k = `${b.kwh}:${b.chemistry}`; if (!seen.has(k) || b.price < seen.get(k).price) seen.set(k, b); }
-    return [...seen.values()].map(b => ({ ...b, maxPanels: panelLimits(book, b).max })).filter(b => b.maxPanels >= 1)
-      .sort((x, y) => (x.chemistry === y.chemistry ? x.kwh - y.kwh : x.chemistry === "lead" ? -1 : 1));
+    return [...seen.values()].sort((x, y) => (x.chemistry === y.chemistry ? x.kwh - y.kwh : x.chemistry === "lead" ? -1 : 1));
   }
-  // Custom size: the user picks how many panels and which battery (a priced battery, by kWh and chemistry); the app adds
-  // the cheapest inverter of the battery's voltage that can take the panels. { error: "panels" } when the panels' kW would
-  // reach the battery's kWh number, { error: "inverter" } when no inverter can take them; both give maxPanels.
+  // Custom size: the user picks one battery (a priced battery, by kWh and chemistry) and 1 to 6 panels; the inverter has the
+  // battery's voltage (more than one when the panels need it).
   function solarCustom(choice, rows, a, cfg = {}) {
     const book = priceBook(rows), p = book.panels[0];
     if (!book.batteries.length || !book.inverters.length || !p) return null;
     const bat = book.batteries.filter(b => Math.abs(b.kwh - (+choice.batteryKwh)) < 1e-6 && (!choice.chemistry || b.chemistry === choice.chemistry))
       .sort((x, y) => x.price - y.price)[0];
     if (!bat) return { error: "battery" };
-    const n = Math.max(1, Math.round(+choice.panels || 1)), kw = (n * p.watts) / 1000, lim = panelLimits(book, bat);
-    if (n > lim.byBattery) return { error: "panels", maxPanels: lim.max };
-    const inv = book.inverters.find(v => v.voltage === bat.voltage && v.kw + 1e-9 >= kw);
-    if (!inv) return { error: "inverter", maxPanels: lim.max };
-    return priceSystem("custom", { battery: bat, inverter: inv, panel: p, panels: n, kw: Math.round(kw * 100) / 100 }, cfg, { perKwDay: a.sunHours * a.performanceRatio });
+    const n = Math.max(1, Math.min(6, Math.round(+choice.panels || 1))), kw = Math.round(((n * p.watts) / 1000) * 100) / 100;
+    const iv = pickInverter(book, bat.voltage, kw);
+    if (!iv) return { error: "inverter" };
+    return priceSystem("custom", { batteries: [bat], inverter: iv.inverter, invCount: iv.count, panel: p, panels: n, kw }, cfg, { perKwDay: a.sunHours * a.performanceRatio });
   }
   // A recommendation run through the year-by-year model: self-use with the battery (off-grid hybrid inverters do not
   // export), replacements at the real battery and inverter prices.
@@ -628,6 +606,6 @@
   }
 
   root.Energy = { TARIFFS, tariffsFromRows, daytimeShare, weatherTips, challengeActions, challengeTarget, streak, usageFromReadings, monthFromReadings, prepaidStatus, bill, marginalRate, dailyKwh, totalDailyKwh, monthlyKwh, shares, slabGuard,
-    costPerKwh, prepaidDaysLeft, recharge, lowBalance, whatIf, solarPlan, solarDesign, solarCompare, solarAssumptionsFromRow, loanPlan, solarLimits, kwForShare, KW_STEP, KW_MIN, seasonFactors, batterySpec, essentialLoadKw, backupHours, priceBook, solarRecommend, solarCustom, panelLimits, customBatteries, solarRecommendDesign };
+    costPerKwh, prepaidDaysLeft, recharge, lowBalance, whatIf, solarPlan, solarDesign, solarCompare, solarAssumptionsFromRow, loanPlan, solarLimits, kwForShare, KW_STEP, KW_MIN, seasonFactors, batterySpec, essentialLoadKw, backupHours, priceBook, solarRecommend, solarCustom, customBatteries, solarRecommendDesign };
   if (typeof module !== "undefined" && module.exports) module.exports = root.Energy;
 })(typeof window !== "undefined" ? window : globalThis);

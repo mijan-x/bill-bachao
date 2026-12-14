@@ -429,47 +429,57 @@ test("every recommended solar system includes a battery, for every option and si
     assert.ok(d.batteryKwh > 0 && d.netMetering === false && d.capex.total === r.total);
   }
 });
-test("solar: conservative floor tier (need 3 to 4 kW with 2.4, 5.12, 10.24 kWh batteries picks 2.4)", () => {
-  const rows = BOOK.filter((r) => r.key !== "battery:lfp:24v:2.56kwh" && r.key !== "battery:lfp:48v:16.07kwh");
-  const r = E.solarRecommend("cover", HH(330), rows, SA2);
-  assert.ok(r.needKw >= 3 && r.needKw <= 4, `need ${r.needKw}`);
-  assert.equal(r.battery.kwh, 2.4);
-  assert.equal(E.solarRecommend("cover", HH(330), BOOK, SA2).battery.kwh, 2.56); // the largest tier at or below the need
-  assert.equal(E.solarRecommend("cover", HH(800), BOOK, SA2).battery.kwh, 5.12);  // need 7.8 kW: 5.12, not 10.24
-});
-test("solar: panels stay below the battery's kWh number, the inverter matches the battery voltage and takes the panels", () => {
-  for (const k of [60, 150, 300, 800, 1500]) for (const o of ["cover", "day", "small"]) {
-    const r = E.solarRecommend(o, HH(k), BOOK, SA2);
-    assert.ok(r.kw < r.battery.kwh, `${o} ${k}: ${r.kw} kW vs ${r.battery.kwh} kWh`);
-    assert.equal(r.inverter.voltage, r.battery.voltage);
-    assert.ok(r.inverter.kw >= r.kw);
-    if (o === "cover") assert.ok(r.kw <= Math.max(r.needKw + 0.31, 0.62) + 1e-9 || r.kw === E.solarRecommend("day", HH(k), BOOK, SA2).kw);
-    if (o === "day") assert.ok(r.kw < r.needKw + 0.62 + 1e-9); // rounds up by at most one panel
+test("solar: the lead-acid bank is the most 2.4 kWh units that fit the need (8 kWh a day gives 4.8 + 2.4, not 9.6)", () => {
+  const day = (k) => (k * 12) / 365;
+  const r = E.solarRecommend("cover", { monthKwh: (8 * 365) / 12, daytimeShare: 0.45 }, BOOK, SA2);
+  assert.ok(Math.abs(day((8 * 365) / 12) - 8) < 1e-9);
+  assert.deepEqual(r.battery.packs, [4.8, 2.4]); assert.equal(r.battery.kwh, 7.2); assert.equal(r.panels, 3);
+  assert.equal(r.battery.chemistry, "lead");
+  for (const [need, kwh, packs, panels, volt] of [[1, 2.4, [2.4], 1, 12], [2.4, 2.4, [2.4], 1, 12], [4.79, 2.4, [2.4], 1, 12], [4.8, 4.8, [4.8], 2, 24],
+    [9.6, 9.6, [9.6], 4, 48], [12, 12, [9.6, 2.4], 5, 48], [19.3, 19.2, [19.2], 8, 48], [24, 24, [19.2, 4.8], 10, 48]]) {
+    const x = E.solarRecommend("cover", { monthKwh: (need * 365) / 12, daytimeShare: 0.45 }, BOOK, SA2);
+    assert.equal(x.battery.kwh, kwh, `need ${need}`); assert.deepEqual(x.battery.packs, packs, `need ${need}`);
+    assert.equal(x.panels, panels, `need ${need}`); assert.equal(x.inverter.voltage, volt, `need ${need}`);
+    assert.equal(x.parts.battery, Math.round(kwh / 2.4) * 26000);
   }
 });
-test("solar: start small is the cheapest system with room to grow (inverter at least 1.5x the panels)", () => {
-  const r = E.solarRecommend("small", HH(300), BOOK, SA2);
-  assert.ok(r.inverter.kw >= 1.5 * r.kw && r.growRoomKw > 0);
-  assert.ok(r.total <= E.solarRecommend("day", HH(300), BOOK, SA2).total);
-  assert.ok(r.total <= E.solarRecommend("cover", HH(300), BOOK, SA2).total);
+test("solar: daytime uses the daytime share, start small uses 25% of the daily units, both with a 2.4 kWh minimum", () => {
+  const h = { monthKwh: 416, daytimeShare: 0.45 }; // 13.6 kWh a day
+  assert.equal(E.solarRecommend("cover", h, BOOK, SA2).battery.kwh, 12);
+  assert.equal(E.solarRecommend("day", h, BOOK, SA2).battery.kwh, 4.8);   // 6.1 kWh -> 2 units
+  assert.equal(E.solarRecommend("small", h, BOOK, SA2).battery.kwh, 2.4); // 3.4 kWh -> 1 unit
+  const t = E.solarRecommend("small", { monthKwh: 60, daytimeShare: 0.45 }, BOOK, SA2); // 2 kWh a day, 0.5 kWh: below 2.4
+  assert.equal(t.battery.kwh, 2.4); assert.equal(t.panels, 1);
+  const t2 = E.solarRecommend("day", { monthKwh: 60, daytimeShare: 0.2 }, BOOK, SA2);
+  assert.equal(t2.battery.kwh, 2.4); assert.equal(t2.panels, 1);
 });
-test("solar: installation is 3% to 5% of the equipment subtotal (default 4%), counted once", () => {
-  const r = E.solarRecommend("cover", HH(416), BOOK, SA2);
+test("solar: the inverter has the voltage of the battery and carries the panels; panels are one per 2.4 kWh unit", () => {
+  for (const k of [60, 150, 300, 416, 800, 1500]) for (const o of ["cover", "day", "small"]) {
+    const r = E.solarRecommend(o, HH(k), BOOK, SA2);
+    assert.equal(r.panels, Math.max(1, Math.floor(r.battery.kwh / 2.4 + 1e-9)), `${o} ${k}`);
+    assert.equal(r.inverter.voltage, r.battery.voltage);
+    assert.ok(r.inverter.kw >= r.kw, `${o} ${k}`);
+    assert.ok(r.battery.packs.every((x) => [2.4, 4.8, 9.6, 19.2].includes(x)));
+  }
+});
+test("solar: installation is about 4% for lower totals, up to 5% for large ones, counted once", () => {
+  const r = E.solarRecommend("day", HH(416), BOOK, SA2);
   const eq = r.parts.battery + r.parts.inverter + r.parts.panels + r.parts.other;
-  assert.equal(r.equipment, eq);
-  assert.equal(r.installPct, 0.04);
-  assert.equal(r.installation, Math.round(eq * 0.04));
-  assert.equal(r.total, eq + r.installation);
-  assert.equal(E.solarRecommend("cover", HH(416), BOOK, SA2, { installPct: 0.03 }).installation, Math.round(eq * 0.03));
-  assert.equal(E.solarRecommend("cover", HH(416), BOOK, SA2, { installPct: 0.09 }).installPct, 0.05);
-  assert.equal(E.solarRecommend("cover", HH(416), BOOK, SA2, { installPct: 0.01 }).installPct, 0.03);
+  assert.equal(r.equipment, eq); assert.equal(r.installPct, 0.04);
+  assert.equal(r.installation, Math.round(eq * 0.04)); assert.equal(r.total, eq + r.installation);
+  const big = E.solarRecommend("cover", HH(1500), BOOK, SA2);
+  assert.equal(big.installPct, 0.05); assert.equal(big.installation, Math.round(big.equipment * 0.05));
+  const mid = E.solarRecommend("cover", HH(416), BOOK, SA2);
+  assert.ok(mid.installPct > 0.04 && mid.installPct < 0.05);
+  assert.equal(E.solarRecommend("day", HH(416), BOOK, SA2, { installPct: 0.03 }).installPct, 0.03);
+  assert.equal(E.solarRecommend("day", HH(416), BOOK, SA2, { installPct: 0.09 }).installPct, 0.05);
 });
 test("solar: missing prices give no recommendation; a price needing verification is used and flagged", () => {
   assert.equal(E.solarRecommend("cover", HH(300), [], SA2), null);
   assert.equal(E.solarRecommend("cover", HH(300), BOOK.filter((r) => r.kind !== "inverter"), SA2), null);
   assert.equal(E.solarRecommendDesign(null, HH(300), SA2), null);
-  const rows = BOOK.map((r) => (r.key === "battery:lfp:24v:2.56kwh" ? { ...r, status: "needs_verification" } : r));
-  const r = E.solarRecommend("cover", HH(330), rows, SA2);
+  const rows = BOOK.map((r) => (r.key === "battery:lead:48v:9.6kwh" ? { ...r, status: "needs_verification" } : r));
+  const r = E.solarRecommend("cover", HH(300), rows, SA2);
   assert.ok(r.battery.needsCheck && r.needsCheck);
 });
 test("solar: replacements use the real battery and inverter prices", () => {
@@ -478,48 +488,23 @@ test("solar: replacements use the real battery and inverter prices", () => {
   assert.equal(r.battery.chemistry, "lead");
   assert.equal(y4.repl, r.parts.battery);
 });
-test("solar custom size: the user's panels and battery, a matching inverter, installation on top; too many panels is an error", () => {
+test("solar custom size: the user's battery and 1 to 6 panels, an inverter of the battery's voltage, installation on top", () => {
   const r = E.solarCustom({ panels: 4, batteryKwh: 5.12, chemistry: "lfp" }, BOOK, SA2);
   assert.equal(r.panels, 4); assert.equal(r.battery.kwh, 5.12); assert.equal(r.inverter.voltage, 48);
   assert.ok(r.inverter.kw >= r.kw);
   assert.equal(r.parts.panels, 4 * 12617);
-  assert.equal(r.total, r.equipment + Math.round(r.equipment * 0.04));
-  assert.equal(r.dailyKwh, Math.round(r.kw * 4.5 * 0.75 * 10) / 10); // average kWh a day
-  const lead = E.solarCustom({ panels: 2, batteryKwh: 2.4, chemistry: "lead" }, BOOK, SA2);
-  assert.equal(lead.inverter.voltage, 12);
-  const big = E.solarCustom({ panels: 3, batteryKwh: 2.4, chemistry: "lead" }, BOOK, SA2); // 1.86 kW on a 1.6 kW 12 V inverter
-  assert.equal(big.error, "inverter"); assert.equal(big.maxPanels, 2);
-  const over = E.solarCustom({ panels: 5, batteryKwh: 2.56, chemistry: "lfp" }, BOOK, SA2); // 3.1 kW of panels on a 2.56 kWh battery
-  assert.equal(over.error, "panels"); assert.equal(over.maxPanels, 4);
+  assert.equal(r.total, r.equipment + r.installation);
+  assert.equal(r.dailyKwh, Math.round(r.kw * 4.5 * 0.75 * 10) / 10);
+  assert.equal(E.solarCustom({ panels: 2, batteryKwh: 2.4, chemistry: "lead" }, BOOK, SA2).inverter.voltage, 12);
   assert.equal(E.solarCustom({ panels: 2, batteryKwh: 7 }, BOOK, SA2).error, "battery");
 });
-
-test("solar: the three options differ for typical homes (150 to 800 units): small < day < cover", () => {
-  for (const k of [216, 300, 416, 600, 800]) {
-    const [c, d, sm] = ["cover", "day", "small"].map((o) => E.solarRecommend(o, HH(k), BOOK, SA2));
-    assert.ok(sm.total < d.total && d.total < c.total, `${k}: ${sm.total} / ${d.total} / ${c.total}`);
-    assert.ok(sm.kw < d.kw && d.kw < c.kw, `${k}: ${sm.kw} / ${d.kw} / ${c.kw} kW`);
-  }
-});
-test("solar: daytime option meets the daytime use when its tier can, at the lowest price; cover never has less solar", () => {
-  for (const k of [60, 150, 216, 300, 416, 600, 800, 1500]) {
-    const d = E.solarRecommend("day", HH(k), BOOK, SA2), c = E.solarRecommend("cover", HH(k), BOOK, SA2);
-    assert.ok(c.kw >= d.kw, `${k}: cover ${c.kw} < day ${d.kw}`);
-    if (k <= 416) assert.ok(d.meetsNeed, `${k}: day should meet ${d.needKw}`);
-  }
-  // 300 units, 45% in the day: about 1.32 kW of daytime need -> 3 x 620 W on the 2.56 kWh lithium (cheaper than 4.8 kWh lead-acid)
-  const d = E.solarRecommend("day", HH(300), BOOK, SA2);
-  assert.equal(d.panels, 3); assert.equal(d.battery.kwh, 2.56);
-});
-test("solar custom: 4 lead-acid and 4 lithium batteries, each with a panel limit its inverter and size allow", () => {
+test("solar custom: 4 lead-acid and 4 lithium batteries, each with 1 to 6 panels and an inverter that carries them", () => {
   const b = E.customBatteries(BOOK);
   assert.deepEqual(b.filter((x) => x.chemistry === "lead").map((x) => x.kwh), [2.4, 4.8, 9.6, 19.2]);
   assert.deepEqual(b.filter((x) => x.chemistry === "lfp").map((x) => x.kwh), [2.56, 5.12, 10.24, 16.07]);
-  for (const x of b) {
-    assert.ok(x.maxPanels >= 1);
-    const r = E.solarCustom({ panels: x.maxPanels, batteryKwh: x.kwh, chemistry: x.chemistry }, BOOK, SA2);
-    assert.ok(!r.error && r.kw < x.kwh && r.inverter.voltage === x.voltage && r.inverter.kw >= r.kw, `${x.chemistry} ${x.kwh}`);
-    assert.ok(E.solarCustom({ panels: x.maxPanels + 1, batteryKwh: x.kwh, chemistry: x.chemistry }, BOOK, SA2).error);
+  for (const x of b) for (let n = 1; n <= 6; n++) {
+    const r = E.solarCustom({ panels: n, batteryKwh: x.kwh, chemistry: x.chemistry }, BOOK, SA2);
+    assert.ok(r && !r.error && r.panels === n && r.inverter.voltage === x.voltage && r.inverter.kw >= r.kw, `${x.chemistry} ${x.kwh} x ${n}`);
   }
 });
 test("solar price book: lead-acid packs are 2, 4 or 8 of the listed 12 V 200 Ah battery at the same price each", () => {

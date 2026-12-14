@@ -847,13 +847,13 @@ function renderSolar() {
   $("sc-bat")?.addEventListener("change", (e) => { SOL.bat = e.target.value; renderSolar(); });
 }
 
-// Custom size: which battery (4 lead-acid and 4 lithium from the price book) and how many panels. The inverter is picked
-// to match the battery's voltage, so only the panel counts that inverter can run are offered.
+// Custom size: which battery (4 lead-acid and 4 lithium from the price book) and 1 to 6 panels. The inverter is picked
+// to match the battery's voltage.
 function customControls() {
   const p = E.priceBook(S.solarPrices).panels[0], bats = E.customBatteries(S.solarPrices);
   if (!p || !bats.length) return "";
   if (!bats.some((b) => `${b.kwh}:${b.chemistry}` === SOL.bat)) SOL.bat = `${bats[0].kwh}:${bats[0].chemistry}`;
-  const maxN = bats.find((b) => `${b.kwh}:${b.chemistry}` === SOL.bat).maxPanels;
+  const maxN = 6;
   SOL.panels = Math.min(Math.max(1, SOL.panels), maxN);
   const opt = (b) => { const v = `${b.kwh}:${b.chemistry}`; return `<option value="${v}"${v === SOL.bat ? " selected" : ""}>${T(b.chemistry === "lead" ? "Stores {k} units (lead-acid)" : "Stores {k} units (lithium)", { k: kwL(b.kwh) })}</option>`; };
   return `<div class="card sol-custom">
@@ -871,14 +871,12 @@ function solarResult(m, x) {
   if (SOL.opt === "custom") {
     const [kwh, chem] = SOL.bat.split(":");
     r = E.solarCustom({ panels: SOL.panels, batteryKwh: +kwh, chemistry: chem }, S.solarPrices, a, cfg);
-    if (r?.error === "inverter" || r?.error === "panels") return `<div class="note amber">⚠️ <span>${T("No inverter we have prices for can run that many panels with this battery. Pick up to {n} panels, or a bigger battery.", { n: digits(r.maxPanels) })}</span></div>`;
   } else r = E.solarRecommend(SOL.opt, inp, S.solarPrices, a, cfg);
   if (!r || r.error) return `<div class="card"><p class="hint">${T("Solar prices are not available right now. Try again later.")}</p></div>`;
   const d = E.solarRecommendDesign(r, inp, a, S.tariffs), mo = d.monthly;
   const tk = (v) => (Math.round(v) < 0 ? "−" : "") + T("Tk {n}", { n: n0(Math.abs(v)) });
   const lead = r.battery.chemistry === "lead";
   const notes = [];
-  if (SOL.opt === "cover" && !r.meetsNeed) notes.push(T("A careful, lower-cost size. Covering everything needs a bigger setup; ask an installer."));
   if (SOL.opt !== "custom") {
     // Small and very large homes can get the same system from two options: say so instead of repeating it silently.
     const sig = (y) => y && `${y.battery.kwh}:${y.battery.chemistry}:${y.inverter.kw}:${y.panels}`;
@@ -904,7 +902,7 @@ function solarResult(m, x) {
         <div><span>${T(lead ? "Lead-acid battery, {k} units" : "Lithium battery, {k} units", { k: kwL(r.battery.kwh) })}</span><b>${tk(r.parts.battery)}${r.battery.needsCheck ? " ⚠️" : ""}</b></div>
         <div><span>${T("Inverter, {k} kW", { k: kwL(r.inverter.kw) })}</span><b>${tk(r.parts.inverter)}${r.inverter.needsCheck ? " ⚠️" : ""}</b></div>
         <div><span>${T("Frames, cables and safety switches")}</span><b>${tk(r.parts.other)}</b></div>
-        <div><span>${T("Installation ({p}%)", { p: digits(Math.round(r.installPct * 100)) })}</span><b>${tk(r.installation)}</b></div>
+        <div><span>${T("Installation")}</span><b>${tk(r.installation)}</b></div>
         <div class="tot"><span>${T("Total")}</span><b>${tk(r.total)}</b></div>
       </div>
       ${r.needsCheck ? `<p class="hint">⚠️ ${T("Price to be confirmed: the seller could not be checked recently.")}</p>` : ""}
