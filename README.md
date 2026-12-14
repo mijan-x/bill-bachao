@@ -437,22 +437,23 @@ Current result: **80 JavaScript and 25 Python tests pass.** There are no automat
 
 **Current limitations**
 
-- Estimates are not official bills. The home formula matches 7 real Palli Bidyut bills to the taka, but bills from other distributors (DPDC, DESCO, NESCO) and prepaid meters are not checked yet.
-- Industry and agriculture are coming soon; shops are in beta; industry tariffs are placeholders.
-- Meter reading has been tested on only a few photos.
-- Read-aloud uses Gemini's free quota; when it runs out the app falls back to the device voice, which may be missing or robotic for Bangla.
-- No CAPTCHA on anonymous sign-in.
-- The AI models are third-party services and can fail or change.
-- Meter photos are only checked by the model and a sanity check; a wrong reading can still happen.
+- **Estimates, not official bills.** The home formula matches 7 real Palli Bidyut bills to the taka. Bills from DPDC, DESCO, NESCO and prepaid meters are not checked yet.
+- **Appliance-based figures until there are readings.** A meter with fewer than two readings is estimated from the watts and hours the user enters. The challenge's "kWh saved" is also worked out from appliances, not measured by the meter.
+- **Solar is a guide, not a quote.** Prices are seller listings, not installer quotes. The frames, cables and protection cost is an unverified estimate, and the sizing is a project rule, not an engineering design.
+- **Homes first.** Shops are in beta. Industry and agriculture are coming soon, and the industry tariff is a placeholder.
+- **Meter reading is lightly tested.** It was tested on 2 real meter photos and 1 DPDC bill. Each reading is checked only by the model and a sanity check, so a wrong reading can still happen.
+- **Read-aloud depends on a free quota.** When Gemini's free voice quota runs out, the app uses the device voice, which may be missing or robotic for Bangla.
+- **Security gaps.** There is no CAPTCHA on anonymous sign-in, and leaked-password protection is off. The password check before changing the password or deleting data runs in the browser only.
+- **Third-party AI.** The models (Qwen on Cerebras, Gemini) can fail or change.
+- **No automated end-to-end browser tests.** The live app was checked by hand and with scripted sessions.
 
 **Planned**
 
-- Check DPDC, DESCO, NESCO and prepaid bills the same way.
+- Check DPDC, DESCO, NESCO and prepaid bills against the engine the same way, to the taka.
 - Verify demand charges and the industry tariff against the BERC order.
-- Paid voice quota so natural Bangla read-aloud never falls back to the device voice.
 - Test meter reading on more meters, lighting and angles.
-- Leaked-password protection and a CAPTCHA.
-- Shop, industry and farm features after households are solid.
+- Add a CAPTCHA, turn on leaked-password protection, and repeat the password check on the server.
+- Add shop, industry and farm features after households are solid.
 
 <details>
 <summary><b>First prototype (November 2026), kept in the repo</b></summary>
@@ -468,7 +469,7 @@ Not used by the live app. Live prototype: <https://mijan-x.github.io/bill-bachao
 | `supabase/functions/coach/` | Hybrid-search coach used by the prototype |
 | `scripts/seed_demo.py`, `db/schema.sql` | Simulated readings and the first schema |
 
-See also [`docs/architecture.md`](docs/architecture.md) (prototype-era) and [`rag/README.md`](rag/README.md).
+See also [`rag/README.md`](rag/README.md). The live system is described in [`docs/architecture.md`](docs/architecture.md).
 
 </details>
 

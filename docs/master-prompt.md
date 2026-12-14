@@ -1,5 +1,7 @@
 # Bill Bachao — Master Prompt (one prompt, 8 modules)
 
+> **Historical document.** This is the November 2026 prompt the team used to start the first prototype. The live app was later rebuilt on a simpler stack (plain JavaScript on Vercel, Supabase Postgres and Edge Functions, Qwen 3.8 27B on Cerebras with Gemini as backup), and several modules here (Next.js, FastAPI on Render, LangGraph, n8n, Docker) are not used. See the [README](../README.md) and [architecture](architecture.md) for what is built.
+
 > Paste this whole prompt ONCE into your AI builder (Claude Code, Cursor, Lovable or Bolt). After that, reply only with "Continue", "Yes", "Approve" or "Deploy".
 > Before pasting, fill in the three values in [BRACKETS] in the "Environment" part.
 

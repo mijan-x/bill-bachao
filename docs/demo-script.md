@@ -38,6 +38,6 @@ Open it on a phone and mirror the screen, or use a laptop with the browser windo
 
 ## Likely questions
 - **Where do the tariffs come from?** Home, business and agriculture: the BERC order of 1 June 2026. Industry is still a placeholder and the app says so.
-- **Is the AI making up numbers?** No. The agent can only answer with figures returned by tools that run our tested engine (64 automated tests).
+- **Is the AI making up numbers?** No. The agent can only answer with figures returned by tools that run our tested engine (80 JavaScript and 25 Python automated tests).
 - **What about privacy?** No meter number, phone or email; photos are read once and not stored; every table has row-level security.
 - **What does it cost to run?** Free tiers: Supabase, Vercel and Cerebras (one model, Qwen 3.8 27B, for chat, meter photos and the coach), with daily limits per user. Gemini is only a backup.
