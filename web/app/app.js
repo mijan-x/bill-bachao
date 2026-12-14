@@ -722,22 +722,25 @@ function showReading(j) {
 }
 
 // ---- bill reading: the figures read from the bill, editable, then saved to the meter (max demand, meter rent, reading).
-const BILL_LINES = [["energy_charge_tk", "Energy charge"], ["demand_charge_tk", "Demand charge"], ["meter_rent_tk", "Meter rent"], ["vat_tk", "VAT"], ["current_bill_tk", "This month's bill"]];
 function showBill() {
   const b = R.bill, m = curMeter(), box = $("f-bill");
-  const pct = Math.round((b.confidence ?? 0) * 100);
-  const inp = (k, step = "1") => `<input data-bk="${k}" type="number" inputmode="decimal" min="0" step="${step}" value="${b[k] ?? ""}">`;
+  const pct = Math.round((b.confidence ?? 0) * 100), unsure = new Set(b.disagree || []);
   const ck = b.checks || {};
-  const warn = [ck.readings_match_units === false ? T("The meter readings on the bill don't match the units. Check them.") : "", ck.lines_add_up === false ? T("The bill's lines don't add up to its total. Check the numbers.") : ""].filter(Boolean);
-  box.innerHTML = `<div class="row"><h2>${T("Check your bill")}</h2><span class="pill ${pct >= 85 ? "green" : pct >= 60 ? "amber" : "red"}">${T("{p}% confident", { p: digits(pct) })}</span></div>
+  const bad = ck.readings_match_units === false || ck.lines_add_up === false || ck.matches_tariff === false;
+  if (ck.readings_match_units === false) ["present_reading_kwh", "units_kwh"].forEach((k) => unsure.add(k));
+  if (ck.matches_tariff === false || ck.lines_add_up === false) ["units_kwh", "current_bill_tk"].forEach((k) => unsure.add(k));
+  const inp = (k, step = "1") => `<input data-bk="${k}" type="number" inputmode="decimal" min="0" step="${step}" value="${b[k] ?? ""}"${unsure.has(k) ? ' class="unsure"' : ""}>`;
+  const ok = ck.readings_match_units && ck.matches_tariff;
+  box.innerHTML = `<div class="row"><h2>${T("Check your bill")}</h2><span class="pill ${ok ? "green" : pct >= 85 && !bad ? "green" : pct >= 60 && !bad ? "amber" : "red"}">${ok ? T("✓ Numbers check out") : T("{p}% confident", { p: digits(pct) })}</span></div>
     <p class="hint">${esc(b.bill_month ? T("Bill month {m}", { m: b.bill_month }) + " · " : "")}${esc(b.tariff_category ?? "")}${b.notes ? " · " + esc(b.notes) : ""}</p>
-    ${warn.map((w) => `<div class="note red">⚠️ <span>${esc(w)}</span></div>`).join("")}
+    ${bad || unsure.size ? `<div class="note red">⚠️ <span>${T("Some numbers may be misread. Check the ones outlined in red against your bill.")}</span></div>` : ""}
     <div class="two bill-in">
-      <label>${T("Units this month (kWh)")}${inp("units_kwh", "0.1")}</label>
-      <label>${T("Max demand (kW)")}${inp("max_demand_kw", "0.01")}</label>
       <label>${T("Present reading (kWh)")}${inp("present_reading_kwh", "0.1")}</label>
+      <label>${T("Units this month (kWh)")}${inp("units_kwh", "0.1")}</label>
+      <label>${T("This month's bill (Tk)")}${inp("current_bill_tk")}</label>
       <label>${T("Reading date")}<input data-bk="present_reading_date" type="date" value="${esc(b.present_reading_date ?? "")}"></label>
-      ${BILL_LINES.map(([k, l]) => `<label>${T(l)} (Tk)${inp(k)}</label>`).join("")}
+      <label>${T("Max demand (kW)")}${inp("max_demand_kw", "0.01")}</label>
+      <label>${T("Meter rent (Tk)")}${inp("meter_rent_tk")}</label>
     </div>
     <p class="hint">${T("Read from your photo; the photo is not stored. Check each number against the bill and correct it if needed.")}</p>
     <div class="err" id="b-err" role="alert"></div>
@@ -749,7 +752,7 @@ function showBill() {
 $("f-bill").addEventListener("change", (e) => {
   const i = e.target.closest("[data-bk]"); if (!i || !R.bill) return;
   const k = i.dataset.bk; R.bill[k] = i.type === "date" ? (i.value || null) : i.value === "" ? null : +i.value;
-  if (k === "units_kwh" || k === "max_demand_kw") R.bill.checks = {};
+  R.bill.checks = {}; R.bill.disagree = (R.bill.disagree || []).filter((x) => x !== k);
   showBill();
 });
 $("f-bill").addEventListener("click", async (e) => {
