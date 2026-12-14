@@ -145,7 +145,7 @@ async function runTool(c: Ctx, name: string, args: any): Promise<unknown> {
         covers_percent_of_use: d.coveragePct, could_save_tk_per_month: Math.round(d.monthly.netTk), bill_before_tk: Math.round(d.monthly.billBefore), bill_after_tk: Math.round(d.monthly.billAfter),
         payback_years: d.paybackYears, net_gain_tk_over_years: d.netGain, years: d.years, power_cut_backup_hours: E.backupHours(d.batteryUsableKwh, E.essentialLoadKw(f.list)),
         meets_the_option_goal: r.meetsNeed, room_to_add_panels_kw: r.growRoomKw, prices_checked_on: r.checkedOn, some_price_needs_verification: r.needsCheck,
-        note: "Every system includes a battery. Sizes are chosen conservatively (the battery tier at or below the need; panels below the battery size), so cover-all may cover only part of the use: say so and suggest asking an installer. Prices are the best in-stock offers seen on Bangladesh seller sites, not quotes; installation is a percentage of the equipment. Self-use with an off-grid hybrid inverter: no export income is counted. Savings are estimates." };
+        note: "Every system includes a lead-acid battery bank (lithium is only in the app's Custom size). The bank is the most 2.4 kWh units that fit the daily need (all units, daytime units, or 25% for start small), with one panel per unit. Prices are the best in-stock offers seen on Bangladesh seller sites, not quotes; installation is about 4% to 5% of the equipment. Self-use with an off-grid hybrid inverter: no export income is counted. Savings are estimates." };
     }
     case "weather": {
       const days = await weatherDays(c);
