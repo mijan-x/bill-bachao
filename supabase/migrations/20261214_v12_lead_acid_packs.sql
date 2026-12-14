@@ -1,0 +1,8 @@
+-- v12: lead-acid battery packs for Go solar (Custom offers 4 lead-acid and 4 lithium sizes).
+-- Each pack is 2, 4 or 8 of the listed Saif Power SPB-200T 12V 200Ah tubular battery in series, priced at the
+-- same verified unit price (BDStall, checked 2026-12-13); the price script keeps packs in step with that unit.
+insert into public.solar_prices (key, kind, label, chemistry, voltage, kwh, kw, watts, price_tk, seller, source_url, verified_on, status) values
+('battery:lead:24v:4.8kwh', 'battery', '2 x Saif Power SPB-200T 12V 200Ah tubular (24 V)', 'lead', 24, 4.8, null, null, 52000, 'BDStall', 'https://www.bdstall.com/details/saif-power-spb-200t-200ah-tubular-ips-battery-167517/', '2026-12-13', 'verified'),
+('battery:lead:48v:19.2kwh', 'battery', '8 x Saif Power SPB-200T 12V 200Ah tubular (48 V, two strings of 4)', 'lead', 48, 19.2, null, null, 208000, 'BDStall', 'https://www.bdstall.com/details/saif-power-spb-200t-200ah-tubular-ips-battery-167517/', '2026-12-13', 'verified'),
+('battery:lead:48v:9.6kwh', 'battery', '4 x Saif Power SPB-200T 12V 200Ah tubular (48 V)', 'lead', 48, 9.6, null, null, 104000, 'BDStall', 'https://www.bdstall.com/details/saif-power-spb-200t-200ah-tubular-ips-battery-167517/', '2026-12-13', 'verified')
+on conflict (key) do update set kind = excluded.kind, label = excluded.label, chemistry = excluded.chemistry, voltage = excluded.voltage, kwh = excluded.kwh, kw = excluded.kw, watts = excluded.watts, price_tk = excluded.price_tk, seller = excluded.seller, source_url = excluded.source_url, verified_on = excluded.verified_on, status = excluded.status, updated_at = now();

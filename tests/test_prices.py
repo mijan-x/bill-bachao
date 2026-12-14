@@ -56,3 +56,19 @@ def test_parse_name_reads_battery_inverter_and_panel_fields():
     assert parse_name("LVTOPSUN 51.2V 100Ah LiFePO4 Battery", "battery") == {"voltage": 48, "chemistry": "lfp", "kwh": 5.12, "ah": 100}
     assert parse_name("Deye 6kW 48V Off-Grid Hybrid Inverter", "inverter") == {"voltage": 48, "kw": 6.0, "type": "offgrid_hybrid"}
     assert parse_name("Astronergy 620W N-type Bifacial", "panel") == {"watts": 620}
+
+
+def test_lead_acid_packs_follow_their_unit_battery():
+    unit = {"key": "battery:lead:12v:2.4kwh", "kind": "battery", "chemistry": "lead", "voltage": 12, "kwh": 2.4, "price_tk": 26000,
+            "seller": "S", "source_url": "https://s.example/b", "verified_on": "2026-12-13", "status": "verified"}
+    pack = {**unit, "key": "battery:lead:24v:4.8kwh", "voltage": 24, "kwh": 4.8, "price_tk": 52000, "pack_of": 2, "unit_key": unit["key"]}
+    listing = {"kind": "battery", "chemistry": "lead", "voltage": 12, "kwh": 2.4, "seller": "S", "brand": "B", "model": "M",
+               "url": "https://s.example/b", "price_tk": 27000, "checked_on": "2026-12-14", "in_stock": True}
+    book, log = update([unit, pack], [listing])
+    got = {r["key"]: r for r in book}
+    assert got["battery:lead:24v:4.8kwh"]["price_tk"] == 54000
+    assert got["battery:lead:24v:4.8kwh"]["verified_on"] == "2026-12-14"
+    assert not any("needs verification" in x for x in log)
+    # if the unit can't be verified, the pack is flagged with it
+    book, _ = update([unit, pack], [])
+    assert {r["key"]: r["status"] for r in book}["battery:lead:24v:4.8kwh"] == "needs_verification"

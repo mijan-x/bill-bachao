@@ -97,10 +97,29 @@ def update(book: list[dict], listings: list[dict]) -> tuple[list[dict], list[str
             out[k] = {**cur, "price_tk": int(round(l["price_tk"])), "verified_on": l["checked_on"], "status": "verified"}
             if out[k]["price_tk"] != cur["price_tk"]:
                 log.append(f"same offer, new price {k}: Tk {cur['price_tk']} -> Tk {out[k]['price_tk']}")
+        elif cur.get("pack_of"):
+            out[k] = cur  # priced from its unit battery below
         else:
             out[k] = {**cur, "status": "needs_verification"}
             log.append(f"kept {k} at Tk {cur['price_tk']}, needs verification")
-    return [out[k] for k in sorted(out)], log
+    return derive_packs([out[k] for k in sorted(out)], log), log
+
+
+def derive_packs(book: list[dict], log: list[str] | None = None) -> list[dict]:
+    """Battery packs built from one listed battery (e.g. 2, 4 or 8 x a 12 V 200 Ah tubular battery in series
+    for 24 V and 48 V) follow that battery: price = unit price x count, same seller, link, date and status."""
+    units = {r["key"]: r for r in book}
+    out = []
+    for r in book:
+        u = units.get(r.get("unit_key") or "")
+        if r.get("pack_of") and u:
+            n = int(r["pack_of"])
+            r = {**r, "price_tk": u["price_tk"] * n, "seller": u["seller"], "source_url": u["source_url"],
+                 "verified_on": u["verified_on"], "status": u["status"]}
+            if log is not None and r["price_tk"] != units[r["key"]]["price_tk"]:
+                log.append(f"pack {r['key']}: {n} x Tk {u['price_tk']} = Tk {r['price_tk']}")
+        out.append(r)
+    return out
 
 
 def to_sql(book: list[dict]) -> str:

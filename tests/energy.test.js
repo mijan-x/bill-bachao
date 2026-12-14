@@ -443,7 +443,8 @@ test("solar: panels stay below the battery's kWh number, the inverter matches th
     assert.ok(r.kw < r.battery.kwh, `${o} ${k}: ${r.kw} kW vs ${r.battery.kwh} kWh`);
     assert.equal(r.inverter.voltage, r.battery.voltage);
     assert.ok(r.inverter.kw >= r.kw);
-    if (o !== "small") assert.ok(r.kw <= Math.max(r.needKw, 0.62) + 1e-9);
+    if (o === "cover") assert.ok(r.kw <= Math.max(r.needKw + 0.31, 0.62) + 1e-9 || r.kw === E.solarRecommend("day", HH(k), BOOK, SA2).kw);
+    if (o === "day") assert.ok(r.kw < r.needKw + 0.62 + 1e-9); // rounds up by at most one panel
   }
 });
 test("solar: start small is the cheapest system with room to grow (inverter at least 1.5x the panels)", () => {
@@ -486,9 +487,48 @@ test("solar custom size: the user's panels and battery, a matching inverter, ins
   assert.equal(r.dailyKwh, Math.round(r.kw * 4.5 * 0.75 * 10) / 10); // average kWh a day
   const lead = E.solarCustom({ panels: 2, batteryKwh: 2.4, chemistry: "lead" }, BOOK, SA2);
   assert.equal(lead.inverter.voltage, 12);
-  const big = E.solarCustom({ panels: 5, batteryKwh: 2.4, chemistry: "lead" }, BOOK, SA2); // 3.1 kW on a 1.6 kW 12 V inverter
+  const big = E.solarCustom({ panels: 3, batteryKwh: 2.4, chemistry: "lead" }, BOOK, SA2); // 1.86 kW on a 1.6 kW 12 V inverter
   assert.equal(big.error, "inverter"); assert.equal(big.maxPanels, 2);
+  const over = E.solarCustom({ panels: 5, batteryKwh: 2.56, chemistry: "lfp" }, BOOK, SA2); // 3.1 kW of panels on a 2.56 kWh battery
+  assert.equal(over.error, "panels"); assert.equal(over.maxPanels, 4);
   assert.equal(E.solarCustom({ panels: 2, batteryKwh: 7 }, BOOK, SA2).error, "battery");
+});
+
+test("solar: the three options differ for typical homes (150 to 800 units): small < day < cover", () => {
+  for (const k of [216, 300, 416, 600, 800]) {
+    const [c, d, sm] = ["cover", "day", "small"].map((o) => E.solarRecommend(o, HH(k), BOOK, SA2));
+    assert.ok(sm.total < d.total && d.total < c.total, `${k}: ${sm.total} / ${d.total} / ${c.total}`);
+    assert.ok(sm.kw < d.kw && d.kw < c.kw, `${k}: ${sm.kw} / ${d.kw} / ${c.kw} kW`);
+  }
+});
+test("solar: daytime option meets the daytime use when its tier can, at the lowest price; cover never has less solar", () => {
+  for (const k of [60, 150, 216, 300, 416, 600, 800, 1500]) {
+    const d = E.solarRecommend("day", HH(k), BOOK, SA2), c = E.solarRecommend("cover", HH(k), BOOK, SA2);
+    assert.ok(c.kw >= d.kw, `${k}: cover ${c.kw} < day ${d.kw}`);
+    if (k <= 416) assert.ok(d.meetsNeed, `${k}: day should meet ${d.needKw}`);
+  }
+  // 300 units, 45% in the day: about 1.32 kW of daytime need -> 3 x 620 W on the 2.56 kWh lithium (cheaper than 4.8 kWh lead-acid)
+  const d = E.solarRecommend("day", HH(300), BOOK, SA2);
+  assert.equal(d.panels, 3); assert.equal(d.battery.kwh, 2.56);
+});
+test("solar custom: 4 lead-acid and 4 lithium batteries, each with a panel limit its inverter and size allow", () => {
+  const b = E.customBatteries(BOOK);
+  assert.deepEqual(b.filter((x) => x.chemistry === "lead").map((x) => x.kwh), [2.4, 4.8, 9.6, 19.2]);
+  assert.deepEqual(b.filter((x) => x.chemistry === "lfp").map((x) => x.kwh), [2.56, 5.12, 10.24, 16.07]);
+  for (const x of b) {
+    assert.ok(x.maxPanels >= 1);
+    const r = E.solarCustom({ panels: x.maxPanels, batteryKwh: x.kwh, chemistry: x.chemistry }, BOOK, SA2);
+    assert.ok(!r.error && r.kw < x.kwh && r.inverter.voltage === x.voltage && r.inverter.kw >= r.kw, `${x.chemistry} ${x.kwh}`);
+    assert.ok(E.solarCustom({ panels: x.maxPanels + 1, batteryKwh: x.kwh, chemistry: x.chemistry }, BOOK, SA2).error);
+  }
+});
+test("solar price book: lead-acid packs are 2, 4 or 8 of the listed 12 V 200 Ah battery at the same price each", () => {
+  const unit = BOOK.find((r) => r.key === "battery:lead:12v:2.4kwh");
+  for (const [k, n, v] of [["battery:lead:24v:4.8kwh", 2, 24], ["battery:lead:48v:9.6kwh", 4, 48], ["battery:lead:48v:19.2kwh", 8, 48]]) {
+    const r = BOOK.find((x) => x.key === k);
+    assert.equal(r.price_tk, unit.price_tk * n); assert.equal(r.voltage, v); assert.equal(r.kwh, 2.4 * n);
+    assert.equal(r.source_url, unit.source_url); assert.equal(r.verified_on, unit.verified_on);
+  }
 });
 
 // Seven real Palli Bidyut LT-A home bills (Jul to Nov 2026, 0 to 495 units) reproduced to the taka:

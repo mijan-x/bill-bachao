@@ -783,22 +783,23 @@ function renderSolar() {
   $("sol-body").querySelectorAll("[data-opt]").forEach((b) => b.addEventListener("click", () => { SOL.opt = b.dataset.opt; renderSolar(); }));
   const redraw = () => { $("sol-out").innerHTML = solarResult(m, x); };
   $("sc-panels")?.addEventListener("change", (e) => { SOL.panels = +e.target.value; redraw(); });
-  $("sc-bat")?.addEventListener("change", (e) => { SOL.bat = e.target.value; redraw(); });
+  $("sc-bat")?.addEventListener("change", (e) => { SOL.bat = e.target.value; renderSolar(); });
 }
 
-// Custom size: how many panels and which battery. The inverter is picked to match.
+// Custom size: which battery (4 lead-acid and 4 lithium from the price book) and how many panels. The inverter is picked
+// to match the battery's voltage, so only the panel counts that inverter can run are offered.
 function customControls() {
-  const book = E.priceBook(S.solarPrices), p = book.panels[0];
-  if (!p || !book.batteries.length) return "";
-  const maxKw = Math.max(...book.inverters.map((v) => v.kw)), maxN = Math.max(1, Math.floor((maxKw * 1000) / p.watts));
-  const bats = [...new Map(book.batteries.map((b) => [`${b.kwh}:${b.chemistry}`, b])).values()];
+  const p = E.priceBook(S.solarPrices).panels[0], bats = E.customBatteries(S.solarPrices);
+  if (!p || !bats.length) return "";
   if (!bats.some((b) => `${b.kwh}:${b.chemistry}` === SOL.bat)) SOL.bat = `${bats[0].kwh}:${bats[0].chemistry}`;
+  const maxN = bats.find((b) => `${b.kwh}:${b.chemistry}` === SOL.bat).maxPanels;
   SOL.panels = Math.min(Math.max(1, SOL.panels), maxN);
+  const opt = (b) => { const v = `${b.kwh}:${b.chemistry}`; return `<option value="${v}"${v === SOL.bat ? " selected" : ""}>${T(b.chemistry === "lead" ? "Stores {k} units (lead-acid)" : "Stores {k} units (lithium)", { k: kwL(b.kwh) })}</option>`; };
   return `<div class="card sol-custom">
+      <label>${T("Battery")}
+        <select id="sc-bat"><optgroup label="${esc(T("Lead-acid: lower cost, shorter life"))}">${bats.filter((b) => b.chemistry === "lead").map(opt).join("")}</optgroup><optgroup label="${esc(T("Lithium: costs more, lasts longer"))}">${bats.filter((b) => b.chemistry !== "lead").map(opt).join("")}</optgroup></select></label>
       <label>${T("Solar panels")}
         <select id="sc-panels">${[...Array(maxN)].map((_, i) => { const n = i + 1; return `<option value="${n}"${n === SOL.panels ? " selected" : ""}>${T(n === 1 ? "{n} panel ({k} kW)" : "{n} panels ({k} kW)", { n: digits(n), k: kwL((n * p.watts) / 1000) })}</option>`; }).join("")}</select></label>
-      <label>${T("Battery")}
-        <select id="sc-bat">${bats.map((b) => { const v = `${b.kwh}:${b.chemistry}`; return `<option value="${v}"${v === SOL.bat ? " selected" : ""}>${T(b.chemistry === "lead" ? "Stores {k} units (lead-acid)" : "Stores {k} units (lithium)", { k: kwL(b.kwh) })}</option>`; }).join("")}</select></label>
     </div>`;
 }
 
@@ -809,7 +810,7 @@ function solarResult(m, x) {
   if (SOL.opt === "custom") {
     const [kwh, chem] = SOL.bat.split(":");
     r = E.solarCustom({ panels: SOL.panels, batteryKwh: +kwh, chemistry: chem }, S.solarPrices, a, cfg);
-    if (r?.error === "inverter") return `<div class="note amber">⚠️ <span>${T("No inverter we have prices for can run that many panels with this battery. Pick up to {n} panels, or a bigger battery.", { n: digits(r.maxPanels) })}</span></div>`;
+    if (r?.error === "inverter" || r?.error === "panels") return `<div class="note amber">⚠️ <span>${T("No inverter we have prices for can run that many panels with this battery. Pick up to {n} panels, or a bigger battery.", { n: digits(r.maxPanels) })}</span></div>`;
   } else r = E.solarRecommend(SOL.opt, inp, S.solarPrices, a, cfg);
   if (!r || r.error) return `<div class="card"><p class="hint">${T("Solar prices are not available right now. Try again later.")}</p></div>`;
   const d = E.solarRecommendDesign(r, inp, a, S.tariffs), mo = d.monthly;
@@ -817,6 +818,12 @@ function solarResult(m, x) {
   const lead = r.battery.chemistry === "lead";
   const notes = [];
   if (SOL.opt === "cover" && !r.meetsNeed) notes.push(T("A careful, lower-cost size. Covering everything needs a bigger setup; ask an installer."));
+  if (SOL.opt !== "custom") {
+    // Small and very large homes can get the same system from two options: say so instead of repeating it silently.
+    const sig = (y) => y && `${y.battery.kwh}:${y.battery.chemistry}:${y.inverter.kw}:${y.panels}`;
+    const same = SOL_OPTS.filter((o) => o.id !== SOL.opt && o.id !== "custom" && sig(E.solarRecommend(o.id, inp, S.solarPrices, a, cfg)) === sig(r)).map((o) => T(o.title));
+    if (same.length) notes.unshift(T("For your home this is the same system as {o}.", { o: same.map((t) => `“${t}”`).join(T(" and ")) }));
+  }
   if (lead) notes.push(T("Lead-acid batteries cost less but need replacing about every {y} years.", { y: digits(a.batteryTypes?.lead?.lifeYears ?? 4) }));
   return `
     <div class="card sol-hero">
