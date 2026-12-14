@@ -339,13 +339,18 @@ function meterMath(m) {
   // kWh moved after 11 PM changes nothing on a home bill, so it is only reported.
   const ch = challengeMonth(m), base = out.actual ? out.actual.projected : month;
   out.ch = { ...ch, tk: ch.saved > 0 ? Math.max(0, E.bill(m.category, base, billOpts(m), S.tariffs).total - E.bill(m.category, Math.max(0, base - ch.saved), billOpts(m), S.tariffs).total) : 0 };
-  if (ch.saved > 0 && !out.actual) {
+  if ((ch.saved > 0 || ch.moved > 0) && !out.actual && month > 0) {
+    // One set of numbers everywhere: units used less come off the month, the daily figure follows the month,
+    // and units moved after 11 PM leave the evening share (they stay in the month, so a home bill does not change).
+    const f = month / Math.max(day, 1e-9), eveningMonth = evening * f;
     out.monthBase = month; out.month = Math.round(Math.max(0, month - ch.saved) * 100) / 100;
-    out.bill = E.bill(m.category, out.month, billOpts(m), S.tariffs);
+    out.day = out.month / f;
+    out.evening = out.month > 0 ? Math.max(0, Math.min(100, Math.round(((eveningMonth - ch.moved) / out.month) * 100))) : 0;
+    if (ch.saved > 0) out.bill = E.bill(m.category, out.month, billOpts(m), S.tariffs);
   }
   if (m.billing === "prepaid") {
     const rs = [...(m.recharges ?? [])].sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
-    const perDayKwh = out.actual ? out.actual.perDay : day;
+    const perDayKwh = out.actual ? out.actual.perDay : out.day;
     const est = perDayKwh * E.costPerKwh(m.category, S.tariffs);
     const st = E.prepaidStatus(rs.map((r) => ({ at: new Date(r.created_at).getTime(), balanceAfter: +(r.balance_after_tk ?? r.amount_tk) })),
       readings.filter((r) => r.balance != null).map((r) => ({ at: r.at, balance: r.balance })), est);
