@@ -721,26 +721,12 @@ function showReading(j) {
   $("f-reading").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-// ---- bill check: the figures read from the bill (editable) next to Bill Bachao's own calculation for the same units.
-const BILL_LINES = [["energy_charge_tk", "Energy charge"], ["demand_charge_tk", "Demand charge"], ["meter_rent_tk", "Meter rent"], ["vat_tk", "VAT (5%)"], ["current_bill_tk", "This month's bill"]];
-function billCalc(b) {
-  if (b.units_kwh == null) return null;
-  const cat = curMeter()?.category === "business" ? "business" : "home";
-  const x = E.bill(cat, +b.units_kwh, { kw: +(b.max_demand_kw ?? b.sanctioned_kw ?? 0), meterRent: +(b.meter_rent_tk ?? 0) }, S.tariffs);
-  return { energy_charge_tk: Math.round(x.energy), demand_charge_tk: Math.round(x.demand), meter_rent_tk: Math.round(x.meterRent), vat_tk: Math.round(x.vat), current_bill_tk: x.payable };
-}
+// ---- bill reading: the figures read from the bill, editable, then saved to the meter (max demand, meter rent, reading).
+const BILL_LINES = [["energy_charge_tk", "Energy charge"], ["demand_charge_tk", "Demand charge"], ["meter_rent_tk", "Meter rent"], ["vat_tk", "VAT"], ["current_bill_tk", "This month's bill"]];
 function showBill() {
   const b = R.bill, m = curMeter(), box = $("f-bill");
-  const pct = Math.round((b.confidence ?? 0) * 100), calc = billCalc(b);
+  const pct = Math.round((b.confidence ?? 0) * 100);
   const inp = (k, step = "1") => `<input data-bk="${k}" type="number" inputmode="decimal" min="0" step="${step}" value="${b[k] ?? ""}">`;
-  const rows = BILL_LINES.map(([k, l]) => {
-    const d = calc && b[k] != null ? calc[k] - b[k] : null;
-    return `<tr${k === "current_bill_tk" ? ' class="tot"' : ""}><td>${T(l)}</td><td>${inp(k)}</td><td>${calc ? T("Tk {n}", { n: n0(calc[k]) }) : "–"}</td><td class="${d == null ? "" : d === 0 ? "ok" : "bad"}">${d == null ? "" : d === 0 ? "✓" : (d > 0 ? "+" : "−") + n0(Math.abs(d))}</td></tr>`;
-  }).join("");
-  const diff = calc && b.current_bill_tk != null ? calc.current_bill_tk - b.current_bill_tk : null;
-  const verdict = diff == null ? "" : diff === 0
-    ? `<div class="note green">✓ <span>${T("Bill Bachao's calculation matches this bill to the taka.")}</span></div>`
-    : `<div class="note amber">⚠️ <span>${T("Bill Bachao's calculation differs from this bill by Tk {n}. Check the numbers read from the photo; if they are right, the bill may include something the app does not know yet.", { n: n0(Math.abs(diff)) })}</span></div>`;
   const ck = b.checks || {};
   const warn = [ck.readings_match_units === false ? T("The meter readings on the bill don't match the units. Check them.") : "", ck.lines_add_up === false ? T("The bill's lines don't add up to its total. Check the numbers.") : ""].filter(Boolean);
   box.innerHTML = `<div class="row"><h2>${T("Check your bill")}</h2><span class="pill ${pct >= 85 ? "green" : pct >= 60 ? "amber" : "red"}">${T("{p}% confident", { p: digits(pct) })}</span></div>
@@ -751,9 +737,8 @@ function showBill() {
       <label>${T("Max demand (kW)")}${inp("max_demand_kw", "0.01")}</label>
       <label>${T("Present reading (kWh)")}${inp("present_reading_kwh", "0.1")}</label>
       <label>${T("Reading date")}<input data-bk="present_reading_date" type="date" value="${esc(b.present_reading_date ?? "")}"></label>
+      ${BILL_LINES.map(([k, l]) => `<label>${T(l)} (Tk)${inp(k)}</label>`).join("")}
     </div>
-    <table class="billcmp"><thead><tr><th></th><th>${T("On the bill")}</th><th>${T("Bill Bachao")}</th><th></th></tr></thead><tbody>${rows}</tbody></table>
-    ${verdict}
     <p class="hint">${T("Read from your photo; the photo is not stored. Check each number against the bill and correct it if needed.")}</p>
     <div class="err" id="b-err" role="alert"></div>
     <button class="btn" id="b-save" type="button">${T("Save to {m}", { m: esc(ml(m.label)) })} ✓</button>

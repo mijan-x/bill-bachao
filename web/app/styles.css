@@ -380,14 +380,5 @@ dialog.dlg.danger-zone{border-color:rgba(220,38,38,.45)}
 .dlg .x{background:var(--bg-elevated);border:0;border-radius:50%;width:34px;height:34px;color:var(--text-2);font-size:14px;cursor:pointer;flex:none}
 .acct-meter small::first-letter{text-transform:uppercase}
 
-/* Bill check: bill figures (editable) next to Bill Bachao's calculation */
 #r-mode{margin-bottom:12px}
 .bill-in{margin:10px 0}
-.billcmp{width:100%;border-collapse:collapse;font-size:14px;margin:6px 0 12px}
-.billcmp th{font-size:12px;font-weight:600;color:var(--text-2);text-align:left;padding:4px 6px}
-.billcmp td{padding:5px 6px;border-top:1px solid var(--border);vertical-align:middle}
-.billcmp td:first-child{color:var(--text-2)}
-.billcmp td input{width:100%;max-width:120px;padding:6px 8px}
-.billcmp tr.tot td{font-weight:700;color:var(--text)}
-.billcmp td.ok{color:var(--green,#2ee67a);font-weight:700;text-align:center}
-.billcmp td.bad{color:var(--red,#ff6b6b);font-weight:700;text-align:center;white-space:nowrap}

@@ -362,7 +362,7 @@ const BN = {
   "Read the bill →": "বিল পড়ুন →", "Check your bill": "আপনার বিল মিলিয়ে দেখুন", "Bill month {m}": "বিলের মাস {m}",
   "Units this month (kWh)": "এই মাসের ইউনিট (kWh)", "Present reading (kWh)": "বর্তমান রিডিং (kWh)", "Reading date": "রিডিংয়ের তারিখ",
   "On the bill": "বিলে", "Bill Bachao": "বিল বাঁচাও", "Energy charge": "এনার্জি চার্জ", "Demand charge": "ডিমান্ড চার্জ", "Meter rent": "মিটার ভাড়া",
-  "VAT (5%)": "ভ্যাট (৫%)", "This month's bill": "এই মাসের বিল",
+  "VAT (5%)": "ভ্যাট (৫%)", "VAT": "ভ্যাট", "This month's bill": "এই মাসের বিল",
   "Bill Bachao's calculation matches this bill to the taka.": "বিল বাঁচাওয়ের হিসাব এই বিলের সাথে টাকায় টাকায় মিলে গেছে।",
   "Bill Bachao's calculation differs from this bill by Tk {n}. Check the numbers read from the photo; if they are right, the bill may include something the app does not know yet.": "বিল বাঁচাওয়ের হিসাব এই বিল থেকে {n} টাকা আলাদা। ছবি থেকে পড়া সংখ্যাগুলো মিলিয়ে দেখুন; ঠিক থাকলে বিলে এমন কিছু আছে যা অ্যাপ এখনো জানে না।",
   "The meter readings on the bill don't match the units. Check them.": "বিলের মিটার রিডিং ইউনিটের সাথে মিলছে না। মিলিয়ে দেখুন।",
