@@ -15,7 +15,7 @@ An AI energy assistant for electricity users in Bangladesh. It reads your meter 
 ![Finalist](https://img.shields.io/badge/International%20AI%20Builders%20Congress%202026-Finalist-2ee67a?labelColor=0a1226)
 ![Track](https://img.shields.io/badge/Track-ClimateSphere%20AI%20%C2%B7%20Energy%20Brain-5fd7ee?labelColor=0a1226)
 ![Team](https://img.shields.io/badge/Team-JU__Segfault-5fd7ee?labelColor=0a1226)
-![Tests](https://img.shields.io/badge/tests-76%20JS%20%2B%2024%20Python%20passing-2ee67a?labelColor=0a1226)
+![Tests](https://img.shields.io/badge/tests-78%20JS%20%2B%2024%20Python%20passing-2ee67a?labelColor=0a1226)
 
 [Live app](https://bill-bachao-navy.vercel.app) &nbsp;|&nbsp; [Features](#key-features) &nbsp;|&nbsp; [Screenshots](#product-showcase) &nbsp;|&nbsp; [Architecture](#system-architecture) &nbsp;|&nbsp; [AI engineering](#ai-engineering) &nbsp;|&nbsp; [Real vs estimated](#real-vs-estimated-data) &nbsp;|&nbsp; [Run it](#getting-started) &nbsp;|&nbsp; [Team](#team-ju_segfault)
 
@@ -67,6 +67,7 @@ Bill Bachao turns the meter and the household's own appliances into a plan.
 | Understand your use | Dashboard of this month's projected bill, slab position, and which appliances use the most |
 | Estimate and cut your bill | Bill breakdown (energy, VAT, demand charge), a "what if I run the AC one hour less" calculator, and ranked saving ideas |
 | Skip typing numbers | Photo of the meter becomes the reading (kWh, or the prepaid balance) |
+| Check a real bill | Photo of the electricity bill is read and every line is compared with Bill Bachao's own calculation |
 | Avoid the peak | A nightly 7 to 11 PM challenge built from your own appliances |
 | Decide with the weather | Forecast for your upazila turned into appliance tips, with a heat-safety rule |
 | Explore solar | Four battery-backed choices (cover all my units, cover my daytime use, start small, or a custom panel and battery size), priced from in-stock listings on Bangladesh seller sites, with the energy it makes a day and the monthly saving |
@@ -88,8 +89,8 @@ Projected bill, units used so far, slab position with days until you cross the n
 </td>
 <td width="33%" valign="top">
 
-**2. AI meter reading (OCR)**<br>
-Photo of a meter becomes a checked reading. The photo is not stored. Measured readings replace appliance estimates.
+**2. AI meter and bill reading (OCR)**<br>
+Photo of a meter becomes a checked reading; photo of a bill is checked line by line against the app's calculation. Photos are not stored.
 
 </td>
 <td width="33%" valign="top">
@@ -155,7 +156,7 @@ Username and password only. One-time recovery codes. "Delete my data" removes ev
 <td valign="top">
 
 **Voice**<br>
-Speak your question (automatic Bangla or English detection). Answers can be read aloud with the device's own voice.
+Speak your question (automatic Bangla or English detection). Answers are read aloud with Gemini's natural voice (device voice as fallback).
 
 </td>
 </tr>
@@ -227,6 +228,8 @@ flowchart TB
       ACC["account<br/>register, recover, delete"]
       AG["agent<br/>tool calling"]
       OCR["ocr-meter<br/>meter photo to JSON"]
+      BILL["ocr-bill<br/>bill photo to JSON"]
+      SPK["speak<br/>Gemini voice"]
       TR["transcribe<br/>speech to text"]
       WX["weather"]
       EMB["embed-chunks"]
@@ -247,6 +250,8 @@ flowchart TB
   UI --> ACC
   UI --> AG
   UI --> OCR
+  UI --> BILL
+  UI --> SPK
   UI --> TR
   UI --> WX
   ACC --> AUTH
@@ -256,28 +261,26 @@ flowchart TB
   AG --> CER
   AG -. "only if Qwen fails" .-> GEM
   OCR --> CER
+  BILL --> CER
+  SPK --> GEM
   OCR -. "only if Qwen fails" .-> GEM
   TR --> GEM
   WX --> OM
   WX --> DB
   EMB --> RAG
 
-  subgraph OPT["Optional or parked"]
-    SP["speak<br/>Gemini voice, switched off in the app"]
-    DEV["Device voice and browser speech recognition<br/>used for voice output and as fallback input"]
-  end
-  UI -. "SERVER_VOICE = false" .-> SP
-  UI --> DEV
+  DEV["Device voice and browser speech recognition<br/>fallbacks"]
+  UI -. "if Gemini voice fails" .-> DEV
 ```
 
 **What is live and what is not**
 
 | Component | Status |
 |---|---|
-| Web app, `account`, `agent`, `ocr-meter`, `transcribe`, `weather`, `embed-chunks` Edge Functions | Live |
+| Web app, `account`, `agent`, `ocr-meter`, `ocr-bill`, `transcribe`, `speak`, `weather`, `embed-chunks` Edge Functions | Live |
 | Postgres with row level security, anonymous-to-username auth | Live |
 | RAG knowledge base (hybrid search) | Live, used by the agent's `search_knowledge` tool |
-| `speak` Edge Function (Gemini voice) | Deployed but **switched off** in the app (`SERVER_VOICE = false`) because the free Google quota ran out; the device voice reads answers |
+| `speak` Edge Function (Gemini 3.1 Flash TTS) | Live: reads answers aloud in Bangla and English; the app falls back to the device voice if it fails |
 | First prototype (`web/`, `api/`, `mcp/`, `coach` function, `local/redactor.py`) | **Historical**, kept in the repo, not used by the live app |
 
 ---
@@ -298,6 +301,8 @@ flowchart TB
 
 **Meter image recognition.** `ocr-meter` sends the photo to Qwen 3.8 27B (vision) and asks for strict JSON: the kWh register, or the prepaid balance. The photo is never stored; only its SHA-256 is returned for duplicate checks. Gemini is the backup.
 
+**Bill reading.** `ocr-bill` reads a photo of a paper or PDF electricity bill (Palli Bidyut, DPDC, DESCO and others, Bangla or English) into strict JSON: bill month, units, meter readings, max demand, energy charge, demand charge, meter rent, VAT and totals. It is told not to return names, addresses, phone, NID, account or meter numbers, and the photo is not stored. The app then shows each line next to the engine's own calculation for the same units, so the user sees whether Bill Bachao matches their real bill, and can save the max demand, meter rent and present reading to the meter.
+
 **RAG knowledge retrieval.** Five documents in [`knowledge/`](knowledge) (tariff, peak hours, cooling, safety, app FAQ) are split by `##` section into 28 chunks, each with a one-line context. Search is hybrid: full-text plus `gte-small` embeddings (384 dimensions, built into Supabase Edge Functions), fused with reciprocal rank fusion (k = 60), with a small knowledge graph (18 entities, 21 relations) and a safety boost for chunks tied to a named risk. On our own 15-question test set the right chunk was in the top 3 for 15 of 15 questions (small set written by the team; see [`rag/eval_results.json`](rag/eval_results.json)).
 
 **Multilingual interaction.** The agent answers in Bangla when the question is in Bangla script or Banglish (Bangla in English letters), and in English when it is in English. Speech is transcribed by Gemini 3.5 Transcribe with automatic language detection (Gemini Flash-Lite as backup); if that fails, the browser's own speech recognition is used.
@@ -316,7 +321,7 @@ flowchart TB
 | Backend | Supabase Edge Functions (Deno, TypeScript) |
 | Database | Supabase Postgres (Singapore), row level security, `pgvector` embeddings, full-text search |
 | AI / LLM | Qwen 3.8 27B on Cerebras; Google Gemini as backup |
-| Speech | Gemini 3.5 Transcribe (input); device voice (output) |
+| Speech | Gemini 3.5 Transcribe (input); Gemini 3.1 Flash TTS (output), device voice as fallback |
 | OCR / vision | Qwen 3.8 27B vision (Gemini backup) |
 | Weather | Open-Meteo forecast and geocoding |
 | Knowledge retrieval | Hybrid search (full-text + `gte-small` embeddings), reciprocal rank fusion, small knowledge graph |
@@ -356,11 +361,11 @@ Every figure in the app is an **estimate, not your official bill**. The app says
 
 | Part | Status |
 |---|---|
-| Home tariff (lifeline Tk 4.63 for the first 50 units, first slab Tk 5.26 to 75 units, then Tk 8.50, 9.10, 9.62, 15.01 and 17.35; 5% VAT) | **Sourced.** From press reports of the BERC June 2026 order, including the 4 June withdrawal of the increase on the two lowest slabs. Unit-tested. Not yet compared against a set of real bills. |
+| Home tariff (lifeline Tk 4.63 for the first 50 units, first slab Tk 5.26 to 75 units, then Tk 8.50, 9.10, 9.62, 15.01 and 17.35; 5% VAT) | **Checked against 7 real bills.** Postpaid LT-A home bills from one Palli Bidyut Samity (Manikganj), July to November 2026, 5 meters, 0 to 495 units, Tk 99 to Tk 5,268: the energy charge, demand charge, meter rent, VAT and total match **to the taka** on every bill ([`tests/fixtures/real-bills-reb-2026.json`](tests/fixtures/real-bills-reb-2026.json), pinned in `tests/energy.test.js`). Not yet checked against DPDC, DESCO, NESCO or prepaid bills. |
 | Business (shop) tariff: Tk 15.36 flat, or Tk 18.43 peak and Tk 13.82 off-peak | Sourced from press reports of the same order. Offered as **beta**. |
 | Agriculture (irrigation) tariff: Tk 6.04 | Sourced from press reports; shown as **coming soon**, rough estimate only. |
 | Industry tariff | **Placeholder** (Tk 9.5 and Tk 12 in code), marked unverified. Published sources disagree on the small-industry rate. Shown as coming soon. |
-| Demand charges (Tk 42 per kW homes and farms, Tk 90 shops) and meter rent | Home Tk 42 per kW of sanctioned load is confirmed by press reports of DPDC's rules; the others are from a published tariff list. The app leaves the demand charge out until the user adds a sanctioned load, and **meter rent (Tk 40 for a single-phase company meter, per DPDC) is not included yet**. Check against a real bill. |
+| Demand charge and meter rent | Home: Tk 42 per kW of the bill's **max demand** (সর্বোচ্চ চাহিদা; 2 kW on bills with a 1.67 to 1.86 kW sanctioned load, 1 kW for 0.60 kW), and **Tk 10 meter rent** on these Palli Bidyut bills, both confirmed by the 7 real bills. Each meter now stores its max demand and meter rent (typed in, or saved from a bill photo); when they are unknown the estimate leaves them out and says so. Shop (Tk 90 per kW) is from a published tariff list. |
 | Evening peak 7 to 11 PM | From IEEFA, in the knowledge base |
 | Solar: sun hours (about 4.5 kWh/m² a day) | Sourced |
 | Solar: battery, inverter and panel prices | **Seller listings checked 13 Dec 2026** (Solar24, GP Tech BD, Solaric Watt, BDStall; IPS Bazar BD and BD Solar Energy compared). Only in-stock, complete, compatible listings count; the cheapest per product is used. Stored with seller, URL and date in `solar_prices` (`data/solar-prices/`). **Not installer quotes.** |
@@ -368,9 +373,10 @@ Every figure in the app is an **estimate, not your official bill**. The app says
 | Solar: installation | 4% of the equipment subtotal (configurable between 3% and 5%). |
 | Solar sizing | Project rule, not an engineering formula: the battery tier at or below the need, panels below the battery's kWh number, inverter matching the battery voltage. Cover-all may cover only part of the use; the app says so. |
 | Solar: Tk 10.50 export price and solar loan | Kept in the engine, but **not counted in the app's three options**: they use off-grid hybrid inverters (self-use with a battery), which do not export. |
-| Home bill formula | (energy at the slab rates + Tk 42 per kW) × 1.05. At 1 kW our engine matches six sample bills (50, 75, 200, 300, 400, 600 units) of a third-party calculator to the paisa; pinned in `tests/energy.test.js`. |
+| Home bill formula | Energy at the slab rates (rounded to the taka) + Tk 42 × max-demand kW + meter rent + 5% VAT on those three (rounded). Matches the 7 real bills above and six sample bills of a third-party calculator. |
 | Weather | Real forecast data from Open-Meteo, cached 3 hours. |
 | Meter OCR | Tested on **2 photos of real meters and 1 DPDC bill**. A small test: more meters, lighting and angles are still to be tested. |
+| Bill reading | New. The bill-check screen was tested with the 7 bills' figures; reading accuracy of the model on bill photos is still to be measured. |
 | Energy agent | Tested in English and Bangla against hand-checked engine figures. Not a large evaluation. |
 | Appliance watts and hours | Typical catalog values; users can change them. |
 
@@ -391,7 +397,7 @@ npx serve web/app
 **Tests**
 
 ```bash
-node --test tests/logic.test.js tests/energy.test.js     # 76 JavaScript tests
+node --test tests/logic.test.js tests/energy.test.js     # 78 JavaScript tests
 
 python -m venv .venv && source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r api/requirements.txt -r mcp/requirements.txt pytest
@@ -428,7 +434,7 @@ A price changes only when a complete, in-stock, compatible listing is cheaper; a
 | Prototype logic, `tests/logic.test.js` | `node --test tests/logic.test.js` | Home tariff slabs, VAT and demand charge, the first prototype's twin and its safety rules (for example no challenge in dangerous heat), and that Python and JavaScript agree (412 units gives Tk 3,684.58). |
 | Python, `tests/test_*.py` | `pytest -q` | The first prototype's tariff, twin and Slab Guard maths, its FastAPI endpoints (including the refusal to guess a meter reading without a key), its MCP server, and the solar price-book rules (cheaper compatible in-stock listings only; unverifiable prices kept and flagged). |
 
-Current result: **76 JavaScript and 24 Python tests pass.** There are no automated end-to-end browser tests; the live app was checked by hand and with scripted sessions.
+Current result: **78 JavaScript and 24 Python tests pass.** There are no automated end-to-end browser tests; the live app was checked by hand and with scripted sessions.
 
 ---
 
@@ -436,7 +442,7 @@ Current result: **76 JavaScript and 24 Python tests pass.** There are no automat
 
 **Current limitations**
 
-- Estimates are not official bills. Tariffs come from press reports of the BERC order, and no collection of real bills has been compared yet.
+- Estimates are not official bills. The home formula matches 7 real Palli Bidyut bills to the taka, but bills from other distributors (DPDC, DESCO, NESCO) and prepaid meters are not checked yet.
 - Industry and agriculture are coming soon; shops are in beta; industry tariffs are placeholders.
 - Meter reading has been tested on only a few photos.
 - The natural Bangla voice is off (free Google quota). Bangla read-aloud depends on a Bangla voice on the user's device.
@@ -446,7 +452,7 @@ Current result: **76 JavaScript and 24 Python tests pass.** There are no automat
 
 **Planned**
 
-- Compare estimates against 5 to 10 real bills and publish the difference.
+- Check DPDC, DESCO, NESCO and prepaid bills the same way, and measure how accurately bill photos are read.
 - Verify demand charges and the industry tariff against the BERC order.
 - Re-enable the natural Bangla voice once there is paid quota.
 - Test meter reading on more meters, lighting and angles.
