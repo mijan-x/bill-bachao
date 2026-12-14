@@ -2,6 +2,8 @@
 
 **Rule:** the language model reads and explains; one tested engine (`shared/energy.js`) calculates every taka and kWh.
 
+See also [`data.md`](data.md) for the rates, real bills and prices the engine uses, and [`changelog.md`](changelog.md) for recent changes.
+
 ## Live system
 
 ```mermaid

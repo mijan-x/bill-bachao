@@ -17,7 +17,7 @@ An AI energy assistant for electricity users in Bangladesh. It reads your meter 
 ![Team](https://img.shields.io/badge/Team-JU__Segfault-5fd7ee?labelColor=0a1226)
 ![Tests](https://img.shields.io/badge/tests-80%20JS%20%2B%2025%20Python%20passing-2ee67a?labelColor=0a1226)
 
-[Live app](https://bill-bachao-navy.vercel.app) &nbsp;|&nbsp; [Features](#key-features) &nbsp;|&nbsp; [Screenshots](#product-showcase) &nbsp;|&nbsp; [Architecture](#system-architecture) &nbsp;|&nbsp; [AI engineering](#ai-engineering) &nbsp;|&nbsp; [Real vs estimated](#real-vs-estimated-data) &nbsp;|&nbsp; [Run it](#getting-started) &nbsp;|&nbsp; [Team](#team-ju_segfault)
+[Live app](https://bill-bachao-navy.vercel.app) &nbsp;|&nbsp; [Features](#key-features) &nbsp;|&nbsp; [Screenshots](#product-showcase) &nbsp;|&nbsp; [Architecture](#system-architecture) &nbsp;|&nbsp; [AI engineering](#ai-engineering) &nbsp;|&nbsp; [Real vs estimated](#real-vs-estimated-data) &nbsp;|&nbsp; [Run it](#getting-started) &nbsp;|&nbsp; [Data](docs/data.md) &nbsp;|&nbsp; [Changelog](docs/changelog.md) &nbsp;|&nbsp; [Team](#team-ju_segfault)
 
 </div>
 
@@ -353,7 +353,7 @@ flowchart TB
 
 ## Real vs estimated data
 
-Every figure in the app is an **estimate, not your official bill**. The app says so next to each bill and shows the BERC order date the rates follow.
+Every figure in the app is an **estimate, not your official bill**. The app says so next to each bill and shows the BERC order date the rates follow. The full rate table, the 7 real bills line by line and the solar price book are in [`docs/data.md`](docs/data.md).
 
 | Part | Status |
 |---|---|
