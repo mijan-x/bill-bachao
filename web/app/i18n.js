@@ -504,7 +504,7 @@ const BN = {
   "Share of each export payout you keep": "রপ্তানির টাকার যে অংশ পান", "Tk 10.50 counted": "১০.৫০ টাকা ধরা হয়", "only with a battery (unconfirmed)": "শুধু ব্যাটারিসহ (নিশ্চিত নয়)", "with or without a battery": "ব্যাটারি থাকুক বা না থাকুক",
   "Solar loan": "সোলার ঋণ", "{r}% a year, {y} years, {g} year interest only": "বছরে {r}%, {y} বছর, {g} বছর শুধু সুদ",
   // account
-  "Change password": "পাসওয়ার্ড বদলান", "Current password": "বর্তমান পাসওয়ার্ড", "Enter your current password.": "বর্তমান পাসওয়ার্ড লিখুন।", "Current password is wrong.": "বর্তমান পাসওয়ার্ড ভুল।", "New password": "নতুন পাসওয়ার্ড", "Save new password": "নতুন পাসওয়ার্ড সংরক্ষণ করুন",
+  "Change password": "পাসওয়ার্ড বদলান", "Current password": "বর্তমান পাসওয়ার্ড", "Enter your current password.": "বর্তমান পাসওয়ার্ড লিখুন।", "Current password is wrong.": "বর্তমান পাসওয়ার্ড ভুল।", "Enter your password.": "পাসওয়ার্ড লিখুন।", "Password is wrong.": "পাসওয়ার্ড ভুল।", "New password": "নতুন পাসওয়ার্ড", "Save new password": "নতুন পাসওয়ার্ড সংরক্ষণ করুন",
   "Log out of this device": "এই ডিভাইস থেকে লগ আউট করুন",
   "Use a different password from the current one.": "বর্তমান পাসওয়ার্ড থেকে আলাদা পাসওয়ার্ড দিন।",
   "Could not change the password.": "পাসওয়ার্ড বদলানো গেল না।", "Password changed.": "পাসওয়ার্ড বদলানো হয়েছে।",

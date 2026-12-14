@@ -236,18 +236,18 @@ $("a-code-btn").addEventListener("click", async () => {
   finally { $("a-code-btn").disabled = false; }
 });
 // The current password is checked by signing in again with it before anything sensitive happens.
-async function currentPasswordOk(pw) {
+async function currentPasswordOk(pw, plain = false) {
   if (S.user?.is_anonymous) return null;
-  if (!pw) return T("Enter your current password.");
+  if (!pw) return T(plain ? "Enter your password." : "Enter your current password.");
   const { error } = await sb.auth.signInWithPassword({ email: loginEmail(S.profile.username), password: pw });
-  return error ? T(error.status === 429 ? "Too many tries. Wait a few minutes." : "Current password is wrong.") : null;
+  return error ? T(error.status === 429 ? "Too many tries. Wait a few minutes." : plain ? "Password is wrong." : "Current password is wrong.") : null;
 }
 const delReady = () => ($("d-btn").disabled = $("d-confirm").value.trim().toLowerCase() !== (S.profile?.username ?? "\u0000") || (!S.user?.is_anonymous && !$("d-cur").value));
 $("d-confirm").addEventListener("input", delReady); $("d-cur").addEventListener("input", delReady);
 $("d-btn").addEventListener("click", async () => {
   $("d-err").textContent = ""; $("d-btn").disabled = true;
   try {
-    const bad = await currentPasswordOk($("d-cur").value); if (bad) throw new Error(bad);
+    const bad = await currentPasswordOk($("d-cur").value, true); if (bad) throw new Error(bad);
     await callAccount({ action: "delete", confirm: $("d-confirm").value });
     await sb.auth.signOut({ scope: "local" });
     S.meters = []; S.profile = null; AG.msgs = []; stopSpeaking(); $("dlg-del").close();
