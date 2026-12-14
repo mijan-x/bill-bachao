@@ -392,7 +392,7 @@ function meterCard(m) {
     } else {
       main += `<div class="barlbl"><span>${T("{n} kWh a month at Tk {r} per kWh", { n: n0(x.month), r: nf(x.bill.rate, 2) })}</span></div>`;
     }
-    main += x.lastKwh ? `<p class="hint">${T("📏 Last reading {k} kWh on {d}. Read the meter again tomorrow to see your real daily use.", { k: n1(x.lastKwh.kwh), d: fmtDate(isoLocal(x.lastKwh.at)) })}</p>` : `<p class="hint">${T("📏 Estimated from your appliances. Read your meter to see your real use.")}</p>`;
+    main += x.lastKwh ? `<p class="hint">${T("📏 Last reading {k} kWh on {d}. Read the meter again tomorrow to see your real daily use.", { k: n1(x.lastKwh.kwh), d: fmtDate(isoLocal(x.lastKwh.at)) })}</p>` : "";
   } else {
     if (x.balance == null) {
       main = `<div class="note amber">${T("💳 Add your current balance to see how many days it lasts.")}</div>`;
@@ -409,11 +409,10 @@ function meterCard(m) {
   const stats = !x.list.length ? "" : x.actual
     ? `<div class="stats"><div class="stat"><b>${n1(x.actual.perDay)}</b><span>${T("kWh a day (meter)")}</span></div><div class="stat"><b>${n0(x.actual.projected)}</b><span>${T("kWh this month (projected)")}</span></div><div class="stat"><b>${digits(x.evening)}%</b><span>${T("evening use (appliances)")}</span></div></div>`
     : `<div class="stats"><div class="stat"><b>${n1(x.day)}</b><span>${T("kWh a day (estimate)")}</span></div><div class="stat"><b>${x.monthBase != null ? n1(x.month) : n0(x.month)}</b><span>${T("kWh a month")}</span></div><div class="stat"><b>${digits(x.evening)}%</b><span>${T("evening use")}</span></div></div>`;
-  const chNote = x.ch && (x.ch.saved > 0 || x.ch.moved > 0) ? `<div class="note green">🌙 <span><b>${T("Tonight's challenge this month:")}</b> ${x.ch.saved > 0
-    ? T(x.actual ? "{k} kWh used less ({t} off). Your meter readings already count it." : "{k} kWh used less ({t} off), taken off the estimate above.", { k: nf(x.ch.saved, 2), t: tkSmall(x.ch.tk) })
-    : T("no units cut yet.")}${x.ch.moved > 0 ? " " + T(m.category === "home" ? "{k} kWh moved after 11 PM: that eases the evening peak but does not lower a home bill, because home rates are the same at every hour." : "{k} kWh moved after 11 PM, out of the evening peak.", { k: nf(x.ch.moved, 2) }) : ""}</span></div>` : "";
+  const chParts = x.ch ? [x.ch.saved > 0 ? T("{k} kWh saved", { k: nf(x.ch.saved, 2) }) : "", x.ch.moved > 0 ? T("{k} kWh moved after 11 PM", { k: nf(x.ch.moved, 2) }) : ""].filter(Boolean) : [];
+  const chNote = chParts.length ? `<div class="note green">🌙 <span>${T("Tonight: {x}.", { x: chParts.join(" · ") })}</span></div>` : "";
   const idea = x.idea ? `<div class="note blue">💡 <span><b>${T("Easiest saving:")}</b> ${T("use the {x} 1 hour less a day to save about Tk {t} a month.", { x: esc(appl(x.idea.name)), t: n0(x.idea.monthlyTkSaved) })}</span></div>` : "";
-  return `<div class="card meter-card">${head}${main}${stats}${x.list.length ? `<p class="hint">${rateNote(m.category, m.sanctioned_kw, m.meter_rent_tk)}</p>` : ""}${chNote}${idea}</div>`;
+  return `<div class="card meter-card">${head}${main}${stats}${chNote}${idea}</div>`;
 }
 function whereCard(m) {
   const x = meterMath(m);
@@ -457,16 +456,14 @@ function renderToday() {
   const done = new Set(mine?.actions ?? []);
   const moved = actions.filter((a) => done.has(a.id)).reduce((s, a) => s + a.kwh, 0);
   const days = S.entries.filter((e) => +e.kwh_moved > 0 && e.challenges?.day).map((e) => e.challenges.day);
-  const points = S.entries.reduce((s, e) => s + Math.round(+e.kwh_moved * 100), 0);
   const h = new Date().getHours(), when = h < c.start_hour ? T("Tonight · {a} to {b} PM", { a: digits(c.start_hour - 12), b: digits(c.end_hour - 12) }) : h < c.end_hour ? T("Happening now") : T("Log what you did tonight");
   $("d-challenge").innerHTML = `<div class="row"><div><h2>${T("Tonight's challenge")}</h2><p class="hint">${when} · ${T("ease the evening peak")}</p></div><span class="pill ${safe ? "green" : "red"}">${T(safe ? "✓ Safe to join" : "🥵 Too hot")}</span></div>
     ${safe ? "" : `<div class="note red">🥵 <span>${T("It feels like {f}°C. Keep cooling on tonight; only the other actions count.", { f: n0(w.heat_index_c) })}</span></div>`}
     <div><div class="bar"><i style="width:${Math.min(100, (moved / target) * 100)}%"></i></div><div class="barlbl"><span>${T("{m} of {t} kWh moved", { m: `<b id="ch-moved">${nf(moved, 1)}</b>`, t: nf(target, 1) })}</span><span>${moved >= target ? T("🎉 Goal reached") : ""}</span></div></div>
-    <form id="f-challenge" class="acts">${actions.map((a) => `<label><input type="checkbox" value="${esc(a.id)}" data-kwh="${a.kwh}" ${done.has(a.id) ? "checked" : ""}><span>${esc(actionLabel(a.label))}</span><em>−${T("{n} kWh", { n: kwhS(a.kwh) })}</em></label>`).join("")}
+    <form id="f-challenge" class="acts">${actions.map((a) => `<label><input type="checkbox" value="${esc(a.id)}" data-kwh="${a.kwh}" ${done.has(a.id) ? "checked" : ""}><span>${esc(actionLabel(a.label))}</span></label>`).join("")}
       <p class="hint ch-split" id="ch-split">${splitText(actions.filter((a) => done.has(a.id)))}</p>
       <button class="btn" type="submit" id="ch-save">${T(mine ? "Update tonight's actions" : "Join tonight")} ✓</button></form>
-    <div class="chstats"><div class="stat"><b>${n0(points)}</b><span>${T("points")}</span></div><div class="stat"><b>${digits(E.streak(days, today()))}</b><span>${T("night streak")}</span></div><div class="stat"><b>${n1(S.entries.reduce((s, e) => s + +e.kwh_moved, 0))}</b><span>${T("kWh moved in total")}</span></div></div>
-    <p class="hint">${T("kWh figures are estimates from your appliances.")}</p>`;
+    <div class="chstats"><div class="stat"><b>${digits(E.streak(days, today()))}</b><span>${T("night streak")}</span></div><div class="stat"><b>${n1(S.entries.reduce((s, e) => s + +e.kwh_moved, 0))}</b><span>${T("kWh moved in total")}</span></div></div>`;
 }
 
 // "Tonight: x kWh used less (about Tk y off this month's bill) · z kWh moved after 11 PM (no change to a home bill)".
