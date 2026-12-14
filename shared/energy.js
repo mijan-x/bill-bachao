@@ -400,8 +400,6 @@
       checkedOn: [sys.battery.verifiedOn, sys.inverter.verifiedOn, sys.panel.verifiedOn].filter(Boolean).sort()[0] || null,
     };
   }
-  // Custom size: the user picks how many panels and which battery (a priced battery, by kWh and chemistry); the app adds
-  // the cheapest inverter of the battery's voltage that can take the panels. { error: "inverter" } when none can.
   // How many panels a battery can take: its inverter (largest one of the same voltage) must carry them, and their kW must stay
   // below the battery's kWh number.
   function panelLimits(book, bat) {
@@ -418,6 +416,9 @@
     return [...seen.values()].map(b => ({ ...b, maxPanels: panelLimits(book, b).max })).filter(b => b.maxPanels >= 1)
       .sort((x, y) => (x.chemistry === y.chemistry ? x.kwh - y.kwh : x.chemistry === "lead" ? -1 : 1));
   }
+  // Custom size: the user picks how many panels and which battery (a priced battery, by kWh and chemistry); the app adds
+  // the cheapest inverter of the battery's voltage that can take the panels. { error: "panels" } when the panels' kW would
+  // reach the battery's kWh number, { error: "inverter" } when no inverter can take them; both give maxPanels.
   function solarCustom(choice, rows, a, cfg = {}) {
     const book = priceBook(rows), p = book.panels[0];
     if (!book.batteries.length || !book.inverters.length || !p) return null;
