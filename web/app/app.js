@@ -57,7 +57,7 @@ async function loadAll() {
     sb.from("tariffs").select("category,kind,data,source,verified,effective_from"),
     sb.from("appliance_catalog").select("*").order("name"),
     sb.from("challenges").select("id, day, start_hour, end_hour, target_kwh").eq("day", today()).maybeSingle(),
-    sb.from("challenge_entries").select("challenge_id, kwh_moved, actions, challenges(day)").order("created_at", { ascending: false }).limit(90),
+    sb.from("challenge_entries").select("challenge_id, kwh_moved, actions, by_meter, challenges(day)").order("created_at", { ascending: false }).limit(90),
     sb.from("solar_assumptions").select("*").order("effective_from", { ascending: false }).limit(1).maybeSingle(),
     sb.from("solar_prices").select("key,kind,chemistry,voltage,kwh,kw,watts,price_tk,status,verified_on"),
   ]);
@@ -277,6 +277,36 @@ document.addEventListener("click", (e) => {
 });
 
 // ---------------------------------------------------------------- calculations per meter
+// ---------------------------------------------------------------- tonight's challenge: what it does to each meter
+// Each action either uses less (lights off, TV, AC warmer or off, standby) or moves use after 11 PM (pump, rice cooker...).
+// Actions are matched to meters by their label (the dashboard merges the same action across meters by label and adds the kWh).
+const isMove = (id) => String(id).startsWith("shift:");
+function challengeByMeter(ids, w) {
+  const pick = new Set(ids), out = {};
+  const picked = E.challengeActions(allAppliances(), w?.heat_index_c, w?.tmax_c).actions.filter((a) => pick.has(a.id));
+  for (const m of S.meters) {
+    let sv = 0, mv = 0;
+    const mine = E.challengeActions((m.meter_appliances ?? []).map(toEngine), w?.heat_index_c, w?.tmax_c).actions;
+    for (const a of picked) for (const b of mine) if (b.id !== "standby" && b.label === a.label) { if (isMove(b.id)) mv += b.kwh; else sv += b.kwh; }
+    out[m.id] = { s: Math.round(sv * 100) / 100, m: Math.round(mv * 100) / 100 };
+  }
+  if (pick.has("standby") && S.meters[0]) out[S.meters[0].id].s = Math.round((out[S.meters[0].id].s + 0.05) * 100) / 100; // once per home
+  return out;
+}
+// This calendar month's entries for one meter. Entries saved before by_meter existed are worked out from their actions.
+function challengeMonth(m) {
+  const ym = today().slice(0, 7);
+  let saved = 0, moved = 0, nights = 0;
+  for (const e of S.entries ?? []) {
+    if (!e.challenges?.day?.startsWith(ym)) continue;
+    const b = (e.by_meter ?? challengeByMeter(e.actions ?? [], e.challenges.day === today() ? S.weather?.days?.[0] : null))[m.id];
+    if (!b || !(+b.s > 0 || +b.m > 0)) continue;
+    saved += +b.s || 0; moved += +b.m || 0; nights++;
+  }
+  return { saved: Math.round(saved * 100) / 100, moved: Math.round(moved * 100) / 100, nights };
+}
+const tkSmall = (v) => (v > 0 && v < 1 ? T("less than Tk 1") : T("about Tk {n}", { n: n0(v) }));
+
 function meterMath(m) {
   const list = (m.meter_appliances ?? []).map(toEngine);
   const day = E.totalDailyKwh(list), month = E.monthlyKwh(list);
@@ -304,6 +334,14 @@ function meterMath(m) {
   if (top) {
     const w = E.whatIf(list, { index: top.i, hours: list[top.i].hours - 1 }, m.category, out.actual ? out.actual.projected : month, S.tariffs);
     if (w.monthlyTkSaved > 0) out.idea = { name: list[top.i].name, ...w };
+  }
+  // Tonight's challenge this month: kWh used less comes off the appliance estimate (meter readings already include it);
+  // kWh moved after 11 PM changes nothing on a home bill, so it is only reported.
+  const ch = challengeMonth(m), base = out.actual ? out.actual.projected : month;
+  out.ch = { ...ch, tk: ch.saved > 0 ? Math.max(0, E.bill(m.category, base, billOpts(m), S.tariffs).total - E.bill(m.category, Math.max(0, base - ch.saved), billOpts(m), S.tariffs).total) : 0 };
+  if (ch.saved > 0 && !out.actual) {
+    out.monthBase = month; out.month = Math.round(Math.max(0, month - ch.saved) * 100) / 100;
+    out.bill = E.bill(m.category, out.month, billOpts(m), S.tariffs);
   }
   if (m.billing === "prepaid") {
     const rs = [...(m.recharges ?? [])].sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
@@ -370,9 +408,12 @@ function meterCard(m) {
   }
   const stats = !x.list.length ? "" : x.actual
     ? `<div class="stats"><div class="stat"><b>${n1(x.actual.perDay)}</b><span>${T("kWh a day (meter)")}</span></div><div class="stat"><b>${n0(x.actual.projected)}</b><span>${T("kWh this month (projected)")}</span></div><div class="stat"><b>${digits(x.evening)}%</b><span>${T("evening use (appliances)")}</span></div></div>`
-    : `<div class="stats"><div class="stat"><b>${n1(x.day)}</b><span>${T("kWh a day (estimate)")}</span></div><div class="stat"><b>${n0(x.month)}</b><span>${T("kWh a month")}</span></div><div class="stat"><b>${digits(x.evening)}%</b><span>${T("evening use")}</span></div></div>`;
+    : `<div class="stats"><div class="stat"><b>${n1(x.day)}</b><span>${T("kWh a day (estimate)")}</span></div><div class="stat"><b>${x.monthBase != null ? n1(x.month) : n0(x.month)}</b><span>${T("kWh a month")}</span></div><div class="stat"><b>${digits(x.evening)}%</b><span>${T("evening use")}</span></div></div>`;
+  const chNote = x.ch && (x.ch.saved > 0 || x.ch.moved > 0) ? `<div class="note green">🌙 <span><b>${T("Tonight's challenge this month:")}</b> ${x.ch.saved > 0
+    ? T(x.actual ? "{k} kWh used less ({t} off). Your meter readings already count it." : "{k} kWh used less ({t} off), taken off the estimate above.", { k: nf(x.ch.saved, 2), t: tkSmall(x.ch.tk) })
+    : T("no units cut yet.")}${x.ch.moved > 0 ? " " + T(m.category === "home" ? "{k} kWh moved after 11 PM: that eases the evening peak but does not lower a home bill, because home rates are the same at every hour." : "{k} kWh moved after 11 PM, out of the evening peak.", { k: nf(x.ch.moved, 2) }) : ""}</span></div>` : "";
   const idea = x.idea ? `<div class="note blue">💡 <span><b>${T("Easiest saving:")}</b> ${T("use the {x} 1 hour less a day to save about Tk {t} a month.", { x: esc(appl(x.idea.name)), t: n0(x.idea.monthlyTkSaved) })}</span></div>` : "";
-  return `<div class="card meter-card">${head}${main}${stats}${x.list.length ? `<p class="hint">${rateNote(m.category, m.sanctioned_kw, m.meter_rent_tk)}</p>` : ""}${idea}</div>`;
+  return `<div class="card meter-card">${head}${main}${stats}${x.list.length ? `<p class="hint">${rateNote(m.category, m.sanctioned_kw, m.meter_rent_tk)}</p>` : ""}${chNote}${idea}</div>`;
 }
 function whereCard(m) {
   const x = meterMath(m);
@@ -410,6 +451,7 @@ function renderToday() {
   const c = S.challenge;
   if (!c || !list.length) { $("d-challenge").innerHTML = `<h2>${T("Tonight's challenge")}</h2><p class="hint">${T(c ? "Add appliances to your meter to join." : "No challenge today.")}</p>`; return; }
   const { safe, actions } = E.challengeActions(list, w?.heat_index_c, w?.tmax_c);
+  S.chActions = actions;
   const target = E.challengeTarget(actions, +c.target_kwh);
   const mine = S.entries.find((e) => e.challenge_id === c.id);
   const done = new Set(mine?.actions ?? []);
@@ -421,15 +463,33 @@ function renderToday() {
     ${safe ? "" : `<div class="note red">🥵 <span>${T("It feels like {f}°C. Keep cooling on tonight; only the other actions count.", { f: n0(w.heat_index_c) })}</span></div>`}
     <div><div class="bar"><i style="width:${Math.min(100, (moved / target) * 100)}%"></i></div><div class="barlbl"><span>${T("{m} of {t} kWh moved", { m: `<b id="ch-moved">${nf(moved, 1)}</b>`, t: nf(target, 1) })}</span><span>${moved >= target ? T("🎉 Goal reached") : ""}</span></div></div>
     <form id="f-challenge" class="acts">${actions.map((a) => `<label><input type="checkbox" value="${esc(a.id)}" data-kwh="${a.kwh}" ${done.has(a.id) ? "checked" : ""}><span>${esc(actionLabel(a.label))}</span><em>−${T("{n} kWh", { n: kwhS(a.kwh) })}</em></label>`).join("")}
+      <p class="hint ch-split" id="ch-split">${splitText(actions.filter((a) => done.has(a.id)))}</p>
       <button class="btn" type="submit" id="ch-save">${T(mine ? "Update tonight's actions" : "Join tonight")} ✓</button></form>
     <div class="chstats"><div class="stat"><b>${n0(points)}</b><span>${T("points")}</span></div><div class="stat"><b>${digits(E.streak(days, today()))}</b><span>${T("night streak")}</span></div><div class="stat"><b>${n1(S.entries.reduce((s, e) => s + +e.kwh_moved, 0))}</b><span>${T("kWh moved in total")}</span></div></div>
     <p class="hint">${T("kWh figures are estimates from your appliances.")}</p>`;
 }
 
+// "Tonight: x kWh used less (about Tk y off this month's bill) · z kWh moved after 11 PM (no change to a home bill)".
+function splitText(picked) {
+  if (!picked.length) return T("Tick what you did. Using less lowers your bill; moving use after 11 PM eases the peak.");
+  const by = challengeByMeter(picked.map((a) => a.id), S.weather?.days?.[0]);
+  let sv = 0, mv = 0, tk = 0, homeMove = false;
+  for (const m of S.meters) {
+    const b = by[m.id]; if (!b) continue;
+    sv += b.s; mv += b.m; if (b.m > 0 && m.category === "home") homeMove = true;
+    if (b.s > 0) { const x = meterMath(m), base = x.actual ? x.actual.projected : (x.monthBase ?? x.month); tk += E.bill(m.category, base, billOpts(m), S.tariffs).total - E.bill(m.category, Math.max(0, base - b.s), billOpts(m), S.tariffs).total; }
+  }
+  const parts = [];
+  if (sv > 0) parts.push(T("{k} kWh used less ({t} off this month's bill)", { k: nf(sv, 2), t: tkSmall(tk) }));
+  if (mv > 0) parts.push(T(homeMove ? "{k} kWh moved after 11 PM (no change to a home bill)" : "{k} kWh moved after 11 PM", { k: nf(mv, 2) }));
+  return T("Tonight: {x}.", { x: parts.join(" · ") });
+}
 document.addEventListener("change", (e) => {
   const f = e.target.closest("#f-challenge"); if (!f) return;
-  const moved = [...f.querySelectorAll("input:checked")].reduce((s, i) => s + +i.dataset.kwh, 0);
-  $("ch-moved").textContent = nf(moved, 1);
+  const checked = [...f.querySelectorAll("input:checked")];
+  $("ch-moved").textContent = nf(checked.reduce((s, i) => s + +i.dataset.kwh, 0), 1);
+  const ids = new Set(checked.map((i) => i.value));
+  $("ch-split").textContent = splitText((S.chActions ?? []).filter((a) => ids.has(a.id)));
 });
 document.addEventListener("submit", async (e) => {
   const f = e.target.closest("#f-challenge"); if (!f) return;
@@ -438,10 +498,11 @@ document.addEventListener("submit", async (e) => {
   const kwh = Math.round(checked.reduce((s, i) => s + +i.dataset.kwh, 0) * 10) / 10;
   $("ch-save").disabled = true;
   const { error } = await sb.from("challenge_entries").upsert(
-    { challenge_id: S.challenge.id, owner_id: S.user.id, meter_id: S.meters[0]?.id ?? null, kwh_moved: kwh, actions: ids },
+    { challenge_id: S.challenge.id, owner_id: S.user.id, meter_id: S.meters[0]?.id ?? null, kwh_moved: kwh, actions: ids, by_meter: challengeByMeter(ids, S.weather?.days?.[0]) },
     { onConflict: "challenge_id,owner_id" });
   if (error) { $("ch-save").disabled = false; $("status").textContent = T("Could not save tonight's actions."); return; }
-  await loadAll(); renderToday();
+  await loadAll(); renderDash(); // the meter cards change too: units used less come off this month's estimate
+  if ($("ch-split")) $("ch-split").textContent = T("✓ Saved. Your meter card shows this month's effect.") + " " + $("ch-split").textContent;
 });
 
 function renderDash() {
